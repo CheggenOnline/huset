@@ -17,3 +17,13 @@ GitHub Pages publiserer filene fra roten av `main`. Det er ingen byggetrinn. Das
 Hold nøkler og hjemmeopplysninger utenfor repoet. Andre sider på samme GitHub Pages-domene kan dele nettleserlagring. Et eget repo gir separat versjonshistorikk og publisering, mens domenet fortsatt er felles.
 
 Koden ble flyttet fra [webapps/huset](https://github.com/CheggenOnline/webapps/tree/71d5661712649ef8a8f939ef5e26667d85f7b87a/huset). Behold lagringsnavnene i `phone.js` og `homey.js` ved oppdateringer slik at gamle installasjoner kan finne sitt oppsett.
+
+## Musikk
+
+Som administrator velger du **Innstillinger → Musikk**. Gi seksjonen et navn og velg eventuelt en høyttaler. Under **Legg til spillelister** kan du søke opp vanlige og avanserte Flows som kan startes manuelt. Velg én Flow per spilleliste. Endre visningsnavn og flytt listene med pilene.
+
+Velg hver sin Flow for **Volum ned** og **Volum opp**. Velg **Lagre musikk**. Begge telefonene kan nå starte de valgte Flowene med ett trykk. Velg kun handlinger som er trygge å kjøre uten ekstra bekreftelse. En administrator trenger å kunne se Flows, og begge telefonene må kunne starte Flows.
+
+Minispilleren kan vise låtinfo, omslag og volum når den valgte Homey-enheten rapporterer dette. Låtinfo hentes ved oppdatering av dashboardet. Forrige spor, avspilling/pause og neste spor bruker høyttalerens funksjoner hvis de finnes. Under **Avspillingsknapper** kan du overstyre hver av dem med en Flow. For midtknappen velger du da en Flow som veksler mellom avspilling og pause.
+
+Uten høyttaler kan du fortsatt bruke spillelistene og knappene du har koblet til Flows. «Sist valgt her» viser bare listevalget på denne telefonen. En Flow kan ha blitt startet selv om høyttaleren ikke spiller. Demoen simulerer avspillingen uten lyd.

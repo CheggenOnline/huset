@@ -1,6 +1,7 @@
 import {icon as i, roomIcon} from './icons.js';
-import * as homey from './homey.js';
-import {lamp,shortcut,check,symbolNames,deviceIcons,scenes} from './homey.js';
+import * as homey from './homey.js?v=2';
+import * as music from './music.js';
+import {lamp,shortcut,check,symbolNames,deviceIcons,scenes} from './homey.js?v=2';
 import {installed,memorable,recall,remember,forget,getDemo,storeDemo,demo,runDemo} from './phone.js';
 
 const $=s=>document.querySelector(s);
@@ -21,8 +22,12 @@ const toggle=(name,label,selected)=>'<label class="checkrow"><input type="checkb
 const note=(text,symbol='info')=>'<p class="note">'+i(symbol,19)+'<span>'+esc(text)+'</span></p>';
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 
-let profile=null,board=getDemo(),saved=false,room='',issue='',busy=false,reading=false,seq=0,toastTimer;
+let profile=null,board=music.withDemoMusic(getDemo()),saved=false,room='',issue='',busy=false,reading=false,seq=0,toastTimer;
 let pending=null,chosen=null,screen='',target='',formRev=0,confirmAction=null,order=null,picker=null;
+let musicDraft=null,lastList='',volumeQueue=null;
+function resetMusic(){
+  lastList='';musicDraft=null;music.clearCover();
+}
 function toast(text){
   const el=$('#toast');
   if(dialog.open)dialog.append(el);else document.body.append(el);
@@ -36,7 +41,7 @@ function error(message){
 }
 function close(){
   if($('#toast')?.parentElement===dialog)document.body.append($('#toast'));
-  dialog.close();dialog.innerHTML='';screen='';target='';pending=null;order=null;picker=null;chosen=null;confirmAction=null;
+  dialog.close();dialog.innerHTML='';screen='';target='';pending=null;order=null;picker=null;chosen=null;confirmAction=null;musicDraft=null;
   document.documentElement.classList.remove('modal');
 }
 function sheet(key,title,body,back='',id=''){
@@ -115,11 +120,13 @@ function render(){
   const list=board.tiles.filter(t=>!shortcut(t)&&(!room||room===t.room));
   const add=isOwner()?'<button class="addTile" data-do="add">'+i('plus',21)+'Legg til</button>':'';
   $('#content').innerHTML=(flows.length?'<section class="scenes"><h2>Snarveier</h2><div class="sceneList">'+flows.map(sceneButton).join('')+'</div></section>':'')+
+    music.player(board,isOwner(),!!issue,lastList)+
     '<section class="devices"><div class="sectionhead"><h2>Enheter</h2>'+
     (isOwner()&&board.tiles.length?button('manage','Rediger','edit'):'')+'</div>'+
     (all.length?'<nav class="filters" aria-label="Filtrer rom">'+['',...all].map(r=>'<button data-do="room" class="chip" data-room="'+esc(r)+'" aria-pressed="'+(room===r)+'">'+roomIcon(r)+esc(r||'Alle')+'</button>').join('')+'</nav>':'')+
     (list.length?'<div class="tiles">'+list.map(card).join('')+add+'</div>':'<div class="empty">'+i('devices',36)+'<h3>Ingen enheter ennå</h3><p>'+(isOwner()?'Velg hvilke brytere som skal vises her.':'Nye brytere vises her når de blir lagt til.')+'</p>'+(isOwner()?button('add','Legg til enheter','plus','primary'):'')+'</div>')+
     '</section><footer>'+(profile?button('refresh','Oppdater status','reload'):'<span>Demomodus</span>'+button('connect','Koble til Homey','link'))+'</footer>';
+  music.paintCover(profile,board.media);
   if($('.filters'))$('.filters').scrollLeft=scroll;
   if(oldFocus)Array.from(document.querySelectorAll('main button')).find(x=>x.dataset.do===oldFocus[0]&&x.dataset.id===oldFocus[1]&&x.dataset.room===oldFocus[2])?.focus({preventScroll:true});
   $('#content').setAttribute('aria-busy',String(busy));
@@ -132,8 +139,11 @@ async function refresh(force=false){
     if(requestId!==seq)return;
     const changed=board.rev!==incoming.rev;
     const update=issue||JSON.stringify(incoming)!==JSON.stringify(board);
+    if(changed&&screen==='playlists'){close();toast('Spillelistene er oppdatert. Åpne dem på nytt.')}
+    if(changed&&JSON.stringify(board.music)!==JSON.stringify(incoming.music))lastList='';
     board=incoming;issue='';
     if(update)render();
+    else if(board.media?.image)music.paintCover(profile,board.media);
     if(screen==='detail'&&update&&!dialog.querySelector('input:focus')){
       const t=byId(target);
       if(t)detail(t);else close();
@@ -196,7 +206,7 @@ function settings(){
     menuButton('sharing','people','Del hjemmet','Sett opp den andre telefonen')+
     menuButton('install','phone','Huset på iPhone',installed?'Åpnet fra hjemskjermen':'Legg til på hjemskjermen')+
     '</div><div class="menugroup">'+
-    (isOwner()?menuButton('rename','home','Navn på hjemmet',board.name)+menuButton('manage','edit','Rediger oppsett','Endre navn, rom og rekkefølge'):'')+
+    (isOwner()?menuButton('musicEdit','speaker','Musikk','Spillelister, høyttaler og volum')+menuButton('rename','home','Navn på hjemmet',board.name)+menuButton('manage','edit','Rediger oppsett','Endre navn, rom og rekkefølge'):'')+
     (profile?menuButton('disconnect','unlink','Koble fra denne telefonen'):menuButton('reset','reload','Nullstill demo'))+
     '</div>'+(profile?'':note('Demoen lagres lokalt. Her kan du teste brytere uten å endre noe i Homey.'))+
     '<a class="plainLink" href="'+esc(new URL('../webapps/',import.meta.url).href)+'" target="_blank" rel="noopener noreferrer">Alle webapper</a>');
@@ -208,9 +218,9 @@ function install(){
     button('copy','Kopier adressen','clipboard','secondary'),'settings');
 }
 function permissions(owner){
-  return '<ul class="scopes"><li>Se og styre enheter</li><li>'+(owner?'Se og endre variabler':'Se variabler')+'</li>'+
+  return '<ul class="scopes"><li>Se og styre enheter</li><li>'+(owner?'Variabler (hovedvalget) og Vis variabler':'Vis variabler')+'</li>'+
    (owner?'<li>Se soner for å hente romnavn</li>':'')+
-   '<li>'+(owner?'Se og starte Flows':'Starte Flows')+' hvis dere vil bruke snarveier</li></ul>';
+   '<li>'+(owner?'Se og starte Flows':'Starte Flows')+' for snarveier og musikk</li></ul>';
 }
 function share(){
   sheet('sharing','Del hjemmet',
@@ -257,9 +267,9 @@ function setRole(owner){
 async function finishSetup(state,keep){
   if(keep)await remember(state.profile);
   else if(saved||installed)await forget();
-  saved=keep;profile=state.profile;board=state.board;room='';issue='';
+  resetMusic();saved=keep;profile=state.profile;board=state.board;room='';issue='';
   close();render();toast('Koblet til Homey Pro');
-  if(profile.owner&&!board.tiles.length)await add();
+  if(profile.owner&&!board.tiles.length&&!board.music)await add();
 }
 async function tryConnection(data,owner){
   const c=homey.credentials(data.get('host'),data.get('token'),owner,data.get('nickname'));
@@ -330,14 +340,14 @@ function renderOrder(){
 }
 async function add(){
   check(isOwner(),'Bare administrator kan legge til enheter.');
-  if(!profile){sheet('add','Legg til','<div class="menugroup">'+menuButton('connect','link','Koble til Homey','Hent enheter og Flows fra hjemmet ditt')+menuButton('new','plus','Ny demobryter','Prøv et eget navn, rom og symbol')+'</div>');return}
+  if(!profile){sheet('add','Legg til','<div class="menugroup">'+menuButton('connect','link','Koble til Homey','Hent enheter og Flows fra hjemmet ditt')+menuButton('musicEdit','speaker','Musikk','Spillelister, høyttaler og volum')+menuButton('new','plus','Ny demobryter','Prøv et eget navn, rom og symbol')+'</div>');return}
   sheet('list','Legg til fra Homey','<p class="waiting">Henter enheter og Flows …</p>');
   const revision=board.rev;
   const result=await homey.catalog(profile);
   if(screen!=='list')return;
   picker={...result,type:'device'};chosen=new Set();
   sheet('list','Legg til fra Homey',
-    '<div class="segments"><button data-do="tab" data-id="device" aria-pressed="true">Enheter</button><button data-do="tab" data-id="flow" aria-pressed="false">Flows</button></div>'+
+    '<div class="segments"><button data-do="tab" data-id="device" aria-pressed="true">Enheter</button><button data-do="tab" data-id="flow" aria-pressed="false">Flows</button><button data-do="musicEdit">Musikk</button></div>'+
     '<label class="search">'+i('search',20)+'<input type="search" id="search" placeholder="Søk etter navn eller rom" aria-label="Søk etter navn eller rom"></label>'+
     '<div id="options"></div><div class="stickyActions">'+button('import','Legg til','','primary','disabled')+'</div>');
   formRev=revision;renderPicker();
@@ -371,11 +381,62 @@ async function saveEdit(data){
   await saveBoard({...board,tiles});
   close();toast(original?'Endringer lagret':'Bryter lagt til');
 }
+async function editMusic(){
+  check(isOwner(),'Bare administrator kan endre musikkoppsettet.');
+  const rev=board.rev;
+  const fromPicker=screen==='list'&&picker;
+  sheet('musicLoading','Musikk','<p class="waiting">Henter høyttalere og Flows …</p>');
+  const options=profile?(fromPicker||await homey.catalog(profile)):music.demoCatalog;
+  if(screen!=='musicLoading')return;
+  check(rev===board.rev,'Oppsettet er endret. Åpne musikk på nytt.');
+  sheet('musicEdit','Musikk',music.editor(board.music,options,!profile));
+  musicDraft=music.mountEditor(board.music,options);
+}
+async function saveMusic(config){
+  check(isOwner(),'Bare administrator kan endre musikkoppsettet.');
+  const next={...board,music:config};
+  if(!config||!config.speaker||board.music?.speaker!==config.speaker)next.media=null;
+  if(!profile)music.withDemoMusic(next);
+  await saveBoard(next);
+  resetMusic();close();toast(config?'Musikk lagret':'Musikk fjernet');
+  if(profile)await refresh(true);
+}
+async function runMusic(key,id){
+  check(!issue&&board.music,'Oppdater status og prøv igjen.');
+  const list=board.music.lists.find(x=>x.id===id);
+  const volume=key==='up'||key==='down';
+  check(key==='list'?list:homey.musicButtons.includes(key)&&(board.music.controls[key]||board.media?.can?.[key]),'Velg en spilleliste eller koble til en knapp.');
+  if(!profile){
+    music.demoCommand(board,key,id);
+    if(list)lastList=id;
+    storeDemo(board);render();
+    toast((list?.name||(volume?(key==='up'?'Volum opp':'Volum ned'):'Avspilling'))+' · Demo');
+    return;
+  }
+  const connection=profile;
+  const commands=[key];
+  if(volume)volumeQueue=commands;
+  try{
+    while(commands.length){
+      const action=commands.shift();
+      await homey.musicCommand(connection,board,action,id);
+      if(list)lastList=id;
+      toast(list?'Sendt til Homey · '+list.name:action==='up'?'Volum opp sendt':action==='down'?'Volum ned sendt':'Sendt til Homey');
+      if(document.hidden)break;
+    }
+  }catch(e){
+    await refresh(true);throw e;
+  }finally{volumeQueue=null}
+  render();
+  for(const delay of [600,2400])setTimeout(()=>{if(connection===profile)refresh()},delay);
+}
+
 async function submitForm(form){
   const data=new FormData(form);
   switch(form.id){
     case 'connectForm':return tryConnection(data,form.dataset.role==='owner');
     case 'editForm':return saveEdit(data);
+    case 'musicForm':return saveMusic(musicDraft(data));
     case 'renameForm':{
       const name=data.get('name').trim();check(name,'Skriv inn et navn.');
       await saveBoard({...board,name});close();toast('Navn lagret');return;
@@ -387,6 +448,21 @@ async function dispatch(action,id,element){
   switch(action){
     case 'close':return close();
     case 'settings':return settings();
+    case 'musicEdit':return editMusic();
+    case 'musicRemove':{
+      check(isOwner()&&board.rev===formRev,'Oppsettet er endret. Åpne musikk på nytt.');
+      return sheet('musicRemove','Fjern musikk?', '<p>Spilleren fjernes fra dashboardet på begge telefonene. Flowene beholdes i Homey.</p>'+button('musicDelete','Fjern musikk','bin','danger')+button('close','Avbryt','','secondary'));
+    }
+    case 'musicDelete':return saveMusic(null);
+    case 'playlists':{
+      check(board.music?.lists.length,'Ingen spillelister lagt til.');
+      return sheet('playlists','Spillelister',music.listSheet(board.music,lastList)+(isOwner()?button('musicEdit','Rediger musikk','edit','secondary'):''));
+    }
+    case 'musicList':{
+      check(screen==='playlists'&&formRev===board.rev,'Spillelistene er endret. Åpne dem på nytt.');
+      close();return runMusic('list',id);
+    }
+    case 'musicCmd':return runMusic(id);
     case 'install':return install();
     case 'sharing':return share();
     case 'connection':return connection();
@@ -398,7 +474,7 @@ async function dispatch(action,id,element){
     }
     case 'disconnect':return disconnect();
     case 'forget':{
-      await forget();profile=null;issue='';room='';saved=false;board=getDemo();close();render();toast('Telefonen er koblet fra');return;
+      await forget();resetMusic();profile=null;issue='';room='';saved=false;board=music.withDemoMusic(getDemo());close();render();toast('Telefonen er koblet fra');return;
     }
     case 'copy':
     case 'share':{
@@ -411,7 +487,7 @@ async function dispatch(action,id,element){
       $('input[name=url]').select();return;
     }
     case 'reset':return sheet('reset','Nullstill demo?', '<p>Dine lokale demoendringer fjernes. Ingen enheter på Homey endres.</p>'+button('restore','Nullstill demo','reload','danger')+button('close','Avbryt','','secondary'),'settings');
-    case 'restore':board=demo();storeDemo(board);room='';close();render();toast('Demo nullstilt');return;
+    case 'restore':resetMusic();board=music.withDemoMusic(demo());storeDemo(board);room='';close();render();toast('Demo nullstilt');return;
     case 'rename':return rename();
     case 'manage':return manage();
     case 'edit':return edit(byId(id));
@@ -476,6 +552,11 @@ document.addEventListener('click',event=>{
   const b=event.target.closest('button[data-do]');
   if(!b||b.disabled)return;
   event.preventDefault();
+  if(busy&&volumeQueue&&b.dataset.do==='musicCmd'&&['up','down'].includes(b.dataset.id)){
+    if(volumeQueue.length<3)volumeQueue.push(b.dataset.id);
+    else toast('Vent litt på Homey.');
+    return;
+  }
   perform(()=>dispatch(b.dataset.do,b.dataset.id,b));
 });
 dialog.addEventListener('cancel',e=>{e.preventDefault();if(!busy)close()});

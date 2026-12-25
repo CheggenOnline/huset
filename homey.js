@@ -32,7 +32,7 @@ export function credentials(host, token, owner, nickname='') {
   check(/^[\x21-\x7e]{20,2048}$/.test(key),'Kopier hele API-nøkkelen fra Homey.');
   return {host:address(host),token:key,owner:owner===true,nickname:String(nickname).trim().slice(0,18)};
 }
-async function request(c,path,method='GET',body){
+async function request(c,path,method='GET',body,image=false){
   const host=address(c.host);
   const abort=new AbortController();
   const timer=setTimeout(()=>abort.abort(),12000);
@@ -41,9 +41,9 @@ async function request(c,path,method='GET',body){
   try{
     let res;
     try{
-      res=await fetch('https://'+host+'/api/manager/'+path,{
+      res=await fetch('https://'+host+(image?'/api/image/':'/api/manager/')+path,{
         method,credentials:'omit',cache:'no-store',mode:'cors',redirect:'error',referrerPolicy:'no-referrer',
-        signal:abort.signal,headers:{...(id?{'X-Homey-ID':id}:{}),Authorization:'Bearer '+c.token,Accept:'application/json',...(write?{'Content-Type':'application/json'}:{})},
+        signal:abort.signal,headers:{...(id?{'X-Homey-ID':id}:{}),Authorization:'Bearer '+c.token,Accept:image?'image/*':'application/json',...(write?{'Content-Type':'application/json'}:{})},
         ...(write?{body:JSON.stringify(body??{})}:{})
       });
     }catch{
@@ -54,13 +54,22 @@ async function request(c,path,method='GET',body){
     check(!id||!received||received===id,'Homey-ID stemmer ikke med svaret.');
     if(res.status===401)throw new Error('Homey avviste nøkkelen. Sjekk at den hører til denne Homey-en og fortsatt er aktiv.');
     if(res.status===403){
-      const scope=path.startsWith('logic/')?(write?'endre variabler':'lese variabler'):path.startsWith('flow/')?(write?'starte Flows':'lese Flows'):write?'styre enheter':'lese enheter';
+      if(path.startsWith('logic/')&&write)throw new Error('Nøkkelen mangler skrivetilgang. Velg hovedvalget «Variabler» i Homey. «Vis variabler» gir kun lesetilgang.');
+      const scope=path.startsWith('logic/')?'lese variabler':path.startsWith('flow/')?(write?'starte Flows':'lese Flows'):write?'styre enheter':'lese enheter';
       throw new Error('API-nøkkelen mangler tilgang til å '+scope+'.');
     }
     if(res.status===429)throw new Error('Homey er opptatt. Vent litt før du prøver igjen.');
+    if(res.status===404&&path.startsWith('flow/')&&write)throw new Error('Fant ikke denne Flowen. Kontroller musikkoppsettet eller snarveien.');
     if(res.status===404)throw new Error('Fant ikke Homey, oppsettet eller enheten. Sjekk adressen og innstillingene.');
     if(!res.ok)throw new Error('Homey svarte med feil '+res.status+'. Sjekk rettighetene og tilkoblingen.');
     if(write)return;
+    if(image){
+      const max=5*1024*1024;
+      check(/^image\/(?:jpe?g|webp|png|gif|avif)(?:;|$)/i.test(res.headers.get('content-type')||'')&&Number(res.headers.get('content-length')||0)<=max);
+      const blob=await res.blob();
+      check(blob.size>0&&blob.size<=max);
+      return blob;
+    }
     let result;
     try{result=await res.json()}catch{throw new Error('Kunne ikke lese svaret fra Homey.')}
     check(result&&typeof result==='object'&&!result.error,'Homey ga et uventet svar.');
@@ -125,7 +134,7 @@ export async function catalog(c) {
   ]);
   const items=[...devices(raw,zones),...flowItems(flows),...flowItems(advanced,true)];
   items.sort((a,b)=>(a.room+a.name).localeCompare(b.room+b.name,'nb'));
-  return {items,noZones:!zones,noFlows:!flows&&!advanced};
+  return {items,speakers:speakers(raw,zones),noZones:!zones,noFlows:!flows&&!advanced};
 }
 function str(input,max){
   check(typeof input==='string'&&input.trim().length>=1&&input.trim().length<=max,'Ugyldig navn i oppsettet.');
@@ -143,7 +152,7 @@ export function layout(input){
     ids.add(t.id);
     return {id:t.id,name:str(t.name,60),room:shortcut(t)?'':str(t.room,36),icon:t.icon,kind:t.kind,confirm:t.confirm===true};
   });
-  return {schema:1,name:str(input.name,24),rev:input.rev,tiles};
+  return {schema:1,name:str(input.name,24),rev:input.rev,tiles,...(input.music!=null?{music:musicLayout(input.music)}:{})};
 }
 function parse(v){
   check(v?.name===variableName&&v.type==='string'&&typeof v.value==='string','Sjekk tekstvariabelen '+variableName+' i Homey.');
@@ -182,7 +191,7 @@ async function readLayout(c){
 }
 function mergeLive(board,raw){
   const live=new Map(devices(raw).map(d=>[d.id,d]));
-  return {...board,tiles:board.tiles.map(t=>{
+  return {...board,media:nowPlaying(raw,board.music?.speaker),tiles:board.tiles.map(t=>{
     if(shortcut(t))return t;
     const d=live.get(t.id);
     return !d||d.kind!==t.kind?{...t,available:false}:{...d,...t};
@@ -215,3 +224,86 @@ export async function control(c,tile,value){
   await request(c,'devices/device/'+id+'/capability/'+cap,'PUT',{value});
 }
 
+
+// Music configuration is shared. Only explicitly selected flows and the speaker ID
+// are saved in Logic. Media metadata is derived from each fresh device response.
+export const musicButtons=['down','up','prev','toggle','next'];
+function flowKey(id) {
+  check(typeof id==='string'&&/^[fa]_[a-zA-Z0-9_-]{1,100}$/.test(id),'Ugyldig Flow i musikkoppsettet.');
+  return id;
+}
+export function musicLayout(m){
+  check(m&&Array.isArray(m.lists)&&m.lists.length<=60&&m.controls&&typeof m.controls==='object','Kontroller musikkoppsettet. Du kan velge inntil 60 spillelister.');
+  const seen=new Set();
+  const lists=m.lists.map(entry=>{
+    const id=flowKey(entry?.id);
+    check(!seen.has(id),'Samme spilleliste er valgt flere ganger.');seen.add(id);
+    return {id,name:str(entry.name,60)};
+  });
+  const speaker=m.speaker??'';
+  check(typeof speaker==='string'&&(!speaker||validId.test(speaker)),'Ugyldig høyttaler.');
+  const controls={};
+  for(const key of musicButtons)if(m.controls[key])controls[key]=flowKey(m.controls[key]);
+  check(!controls.down||controls.down!==controls.up,'Velg forskjellige Flows for volum opp og ned.');
+  check(lists.length||speaker||Object.keys(controls).length,'Velg en spilleliste, en høyttaler eller en Flow.');
+  return {name:str(m.name,28),speaker,lists,controls};
+}
+const transport={prev:'speaker_prev',toggle:'speaker_playing',next:'speaker_next'};
+function audioDevice(d){
+  const caps=new Set([...(Array.isArray(d.capabilities)?d.capabilities:[]),...Object.keys(d.capabilitiesObj||{})]);
+  return ['speaker','amplifier','receiver','tv'].includes(d.virtualClass||d.class)||
+    ['speaker_playing','speaker_track','speaker_artist','speaker_next','speaker_prev'].some(k=>caps.has(k));
+}
+function speakers(raw,zones){
+  return itemList(raw).filter(audioDevice).map(d=>({
+    id:d.id,name:[String(d.name||'Høyttaler').slice(0,60),zones?.[d.zone]?.name||d.zoneName].filter(Boolean).join(' · '),
+    available:d.available!==false&&d.ready!==false,
+  })).sort((a,b)=>a.name.localeCompare(b.name,'nb'));
+}
+function albumImage(d){
+  const images=Object.values(d.images||{});
+  const image=d.images?.albumart||d.images?.albumArt||images.find(x=>x&&[x.id,x.type,x.name,x.title].some(v=>/^album[ _-]?art(?:[ _-]?image)?$/i.test(v)))||
+    (images.length===1&&images[0]&&d.class==='speaker'&&!images[0].type&&!images[0].id?images[0]:null);
+  const obj=image?.imageObj||image?.image||d.albumArt?.imageObj||d.albumArt;
+  const local=typeof obj?.url==='string'&&/^\/api\/image\/([a-zA-Z0-9_-]{1,100})(?:\?|$)/.exec(obj.url);
+  const id=obj?.id||image?.imageId||local?.[1]||image?.image;
+  return typeof id==='string'&&validId.test(id)?{id,updated:String(obj?.lastUpdated||'').slice(0,50)}:null;
+}
+export function nowPlaying(raw,id){
+  if(!id)return null;
+  const d=itemList(raw).find(x=>x.id===id&&audioDevice(x));
+  if(!d||d.available===false||d.ready===false)return {available:false};
+  const caps=d.capabilitiesObj||{};
+  const field=k=>typeof caps[k]?.value==='string'?caps[k].value.trim().slice(0,180):'';
+  const playing=caps.speaker_playing?.value;
+  const volume=caps.volume_set?.value;
+  const can={};
+  for(const [key,cap] of Object.entries(transport)){
+    can[key]=!!(caps[cap]||d.capabilities?.includes?.(cap))&&caps[cap]?.setable!==false&&
+      (key!=='toggle'||typeof playing==='boolean');
+  }
+  return {available:true,name:String(d.name||'Høyttaler').slice(0,60),track:field('speaker_track'),
+    artist:field('speaker_artist'),album:field('speaker_album'),image:albumImage(d),
+    playing:typeof playing==='boolean'?playing:null,
+    volume:Number.isFinite(volume)&&volume>=0&&volume<=1?Math.round(volume*100):null,can};
+}
+export async function cover(c,id){
+  check(typeof id==='string'&&validId.test(id));
+  // Never follow an image URL supplied by a device or send the key to a cover provider.
+  return request(c,id,'GET',null,true);
+}
+export async function musicCommand(c,board,action,id){
+  const current=await readLayout(c);
+  const m=current.music;
+  check(m&&current.rev===board.rev&&JSON.stringify(m)===JSON.stringify(musicLayout(board.music)),
+    'Musikkoppsettet ble endret. Oppdater og prøv igjen.');
+  check(action==='list'||musicButtons.includes(action));
+  const target=action==='list'?m.lists.find(p=>p.id===id)?.id:m.controls[action];
+  if(target){
+    const kind=target.startsWith('a_')?'advancedflow':'flow';
+    return control(c,{id:target,kind});
+  }
+  const s=board.media;
+  check(Object.hasOwn(transport,action)&&m.speaker&&s?.available&&s.can?.[action],'Knappen er ikke koblet til en Flow eller høyttaler.');
+  return request(c,'devices/device/'+m.speaker+'/capability/'+transport[action],'PUT',{value:action==='toggle'?!s.playing:true});
+}
