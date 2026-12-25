@@ -1,8 +1,8 @@
 import {icon as i, roomIcon} from './icons.js';
-import * as homey from './homey.js?v=2';
-import * as music from './music.js';
-import {lamp,shortcut,check,symbolNames,deviceIcons,scenes} from './homey.js?v=2';
-import {installed,memorable,recall,remember,forget,getDemo,storeDemo,demo,runDemo} from './phone.js';
+import * as homey from './homey.js?v=3';
+import * as music from './music.js?v=3';
+import {lamp,shortcut,check,symbolNames,deviceIcons,scenes} from './homey.js?v=3';
+import {installed,memorable,recall,remember,forget,getDemo,storeDemo,demo,runDemo} from './phone.js?v=3';
 
 const $=s=>document.querySelector(s);
 const esc=value=>String(value??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
@@ -24,9 +24,9 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
 
 let profile=null,board=music.withDemoMusic(getDemo()),saved=false,room='',issue='',busy=false,reading=false,seq=0,toastTimer;
 let pending=null,chosen=null,screen='',target='',formRev=0,confirmAction=null,order=null,picker=null;
-let musicDraft=null,lastList='',volumeQueue=null;
+let musicDraft=null,lastList='',volumeQueue=null,library=null;
 function resetMusic(){
-  lastList='';musicDraft=null;music.clearCover();
+  lastList='';musicDraft=null;library=null;music.clearCover();
 }
 function toast(text){
   const el=$('#toast');
@@ -40,11 +40,13 @@ function error(message){
   else toast(message);
 }
 function close(){
+  library=null;
   if($('#toast')?.parentElement===dialog)document.body.append($('#toast'));
   dialog.close();dialog.innerHTML='';screen='';target='';pending=null;order=null;picker=null;chosen=null;confirmAction=null;musicDraft=null;
   document.documentElement.classList.remove('modal');
 }
 function sheet(key,title,body,back='',id=''){
+  library=null;
   if($('#toast')?.parentElement===dialog)document.body.append($('#toast'));
   $('#toast').classList.remove('show');
   screen=key;target=id;formRev=board.rev;
@@ -91,20 +93,19 @@ function status(tile){
   if(tile.on&&Number.isFinite(tile.dim))return pct(tile.dim);
   return tile.on?'På':'Av';
 }
-function switchHTML(t,large=false){
-  if(t.kind!=='switch')return '';
-  const disabled=!!issue||t.available===false||t.on==null;
-  return '<button type="button" class="switch'+(large?' large':'')+'" data-do="toggle" data-id="'+esc(t.id)+'" role="switch" aria-label="'+esc(t.name+' i '+t.room)+'" aria-checked="'+(t.on===true)+'" '+(disabled?'disabled':'')+'><span><b></b></span></button>';
-}
 function symbol(t,small=false){
   return '<span class="symbol '+(t.on&&!issue&&t.available!==false?'lit ':'')+(lamp(t)?'amber ':'')+(t.kind==='sensor'?'sensor ':'')+'ic-'+esc(t.icon)+'">'+i(t.icon,small?22:27)+'</span>';
 }
 function card(t){
-  const lit=t.on&&!issue&&t.available!==false;
-  return '<article class="tile '+(lit?(lamp(t)?'glow':'powered'):'')+'">'+
-    '<button type="button" class="detail" data-do="detail" data-id="'+esc(t.id)+'" aria-label="'+esc('Åpne '+t.name+', '+t.room+', '+status(t))+'">'+
-    symbol(t)+'<span class="caption"><strong>'+esc(t.name)+'</strong><span class="subline"><span>'+esc(t.room)+'</span><b>·</b><span>'+esc(status(t))+'</span></span></span></button>'+
-    (t.kind==='sensor'?'<span class="reading">'+i('thermo',19)+'</span>':switchHTML(t))+'</article>';
+  const sensor=t.kind==='sensor',unavailable=!!issue||t.available===false;
+  const toggle=!sensor&&!unavailable&&typeof t.on==='boolean';
+  const state=toggle&&t.on?(lamp(t)?'glow':'powered'):unavailable?'unavailable':'';
+  const attrs=toggle?'role="switch" aria-checked="'+t.on+'" data-do="toggle"':'data-do="detail"';
+  const label=t.name+' i '+t.room+(toggle?'':', '+status(t));
+  const value=sensor&&!unavailable&&Number.isFinite(t.temp)?'<small>'+esc(temp(t.temp))+'</small>':'';
+  return '<button type="button" class="tile '+state+'" '+attrs+' data-id="'+esc(t.id)+'" aria-label="'+esc(label)+'">'+
+    symbol(t,true)+'<span class="caption"><strong>'+esc(t.name)+'</strong>'+value+'</span>'+
+    (unavailable?i('wifi',16):!sensor&&!toggle?i('help',16):'')+'</button>';
 }
 function sceneButton(t){
   return '<button type="button" class="scene ic-'+esc(t.icon)+'" data-do="run" data-id="'+esc(t.id)+'" '+(issue?'disabled':'')+'><span>'+i(t.icon,25)+'</span><strong>'+esc(t.name)+'</strong></button>';
@@ -206,6 +207,7 @@ function settings(){
     menuButton('sharing','people','Del hjemmet','Sett opp den andre telefonen')+
     menuButton('install','phone','Huset på iPhone',installed?'Åpnet fra hjemskjermen':'Legg til på hjemskjermen')+
     '</div><div class="menugroup">'+
+    (board.tiles.some(t=>!shortcut(t))?menuButton('deviceInfo','devices','Enhetsdetaljer','Lysstyrke og status per enhet'):'')+
     (isOwner()?menuButton('musicEdit','speaker','Musikk','Spillelister, høyttaler og volum')+menuButton('rename','home','Navn på hjemmet',board.name)+menuButton('manage','edit','Rediger oppsett','Endre navn, rom og rekkefølge'):'')+
     (profile?menuButton('disconnect','unlink','Koble fra denne telefonen'):menuButton('reset','reload','Nullstill demo'))+
     '</div>'+(profile?'':note('Demoen lagres lokalt. Her kan du teste brytere uten å endre noe i Homey.'))+
@@ -220,7 +222,8 @@ function install(){
 function permissions(owner){
   return '<ul class="scopes"><li>Se og styre enheter</li><li>'+(owner?'Variabler (hovedvalget) og Vis variabler':'Vis variabler')+'</li>'+
    (owner?'<li>Se soner for å hente romnavn</li>':'')+
-   '<li>'+(owner?'Se og starte Flows':'Starte Flows')+' for snarveier og musikk</li></ul>';
+   '<li>'+(owner?'Se og starte Flows':'Starte Flows')+' for snarveier og musikk</li>'+
+   '<li>Valgfritt for Sonos – «Vis Flows» for å hente lister. Direkte avspilling krever «Flows» (homey.flow), som også gir tilgang til å endre Flows.</li></ul>';
 }
 function share(){
   sheet('sharing','Del hjemmet',
@@ -308,19 +311,25 @@ function edit(t){
     submit(t?'Lagre endringer':'Legg til bryter')+
     (t?button('remove','Fjern fra oppsettet','bin','deleteLink'):'')+'</form>',t?'manage':'',t?.id||'');
 }
+function deviceInfo(){
+  sheet('deviceInfo','Enhetsdetaljer','<div class="menugroup">'+board.tiles.filter(t=>!shortcut(t)).map(t=>
+    '<button class="menu" data-do="detail" data-id="'+esc(t.id)+'">'+symbol(t,true)+'<span>'+esc(t.name)+
+    '<small>'+esc(t.room+' · '+status(t))+'</small></span>'+i('next',17)+'</button>').join('')+'</div>','settings');
+}
 function detail(t){
   const controls=t.kind==='switch'&&t.available!==false&&!issue;
   const brightness=controls&&t.dim!==undefined&&t.on===true;
   const level=Math.round((t.dim??.5)*100);
   sheet('detail',t.name,
-    '<div class="statusLine">'+symbol(t)+'<span><strong>'+esc(t.room)+'</strong><small>'+esc(status(t))+'</small></span>'+(controls?switchHTML(t,true):'')+'</div>'+
+    '<div class="statusLine">'+symbol(t)+'<span><strong>'+esc(t.room)+'</strong><small>'+esc(status(t))+'</small></span>'+
+    (controls&&t.on!=null?button('toggle',t.on?'Slå av':'Slå på','power','text','data-id="'+esc(t.id)+'"'):'')+'</div>'+
     (brightness?'<form id="dimForm" class="dimmer"><label for="level">Lysstyrke <output id="amount">'+level+' %</output></label><div>'+i('dim',22)+'<input id="level" name="level" type="range" min="1" max="100" value="'+Math.max(1,level)+'">'+i('sun',23)+'</div>'+submit('Sett lysstyrke')+'</form>':'')+
     (controls&&t.on==null?note('Homey rapporterer ingen av/på-status.')+button('setOn','Slå på','power','secondary')+button('setOff','Slå av','power','secondary'):'')+
     (controls&&t.dim!==undefined&&t.on===false?note('Slå på lyset for å justere lysstyrken.','bulb'):'')+
     (t.kind==='switch'&&t.available!==false&&Number.isFinite(t.temp)?'<p>Målt temperatur '+temp(t.temp)+'</p>':'')+
     (isOwner()?button('edit','Rediger enhet','edit','secondary','data-id="'+esc(t.id)+'"'):'')+
     (profile?button('refresh','Oppdater status','reload','secondary'):''),
-    '',t.id);
+    'deviceInfo',t.id);
 }
 function manage(){
   order=[...board.tiles];
@@ -390,7 +399,46 @@ async function editMusic(){
   if(screen!=='musicLoading')return;
   check(rev===board.rev,'Oppsettet er endret. Åpne musikk på nytt.');
   sheet('musicEdit','Musikk',music.editor(board.music,options,!profile));
-  musicDraft=music.mountEditor(board.music,options);
+  musicDraft=music.mountEditor(board.music,options,discoverSonos);
+}
+function discoverSonos(speaker,query){
+  return profile?homey.getSonos(profile,speaker,query):music.demoSonos();
+}
+function playlists(){
+  const native=music.hasSonos(board);
+  check(native||board.music?.lists.length,'Ingen spillelister lagt til.');
+  const body=native?music.sonosSheet(board,!profile):music.listSheet(board.music,lastList);
+  sheet('playlists','Spillelister',body+(isOwner()?button('musicEdit','Rediger musikk','edit','secondary'):''));
+  if(native)library=music.mountSonos(board.music,lastList,isOwner(),discoverSonos);
+}
+async function sonosChoice(key,pin){
+  const entry=library?.get(key);
+  check(screen==='playlists'&&entry&&formRev===board.rev&&music.hasSonos(board),'Spillelistene er endret. Åpne dem på nytt.');
+  check(!issue,'Oppdater status og prøv igjen.');
+  if(pin){
+    check(isOwner(),'Bare administrator kan feste lister.');
+    const pins=board.music.pins||[],remove=pins.includes(key);
+    const next=remove?pins.filter(id=>id!==key):[...pins,key];
+    const config=homey.musicLayout({...board.music,pins:next});
+    await saveBoard({...board,music:config});
+    formRev=board.rev;
+    library.updatePins(next);
+    toast(remove?'Fjernet fra festede lister':'Festet i Huset');
+    return;
+  }
+  const connection=profile;
+  if(connection)await homey.playSonos(connection,board,entry);
+  else{
+    music.demoCommand(board,'sonos',entry.index);
+    storeDemo(board);
+  }
+  lastList={key,name:entry.name};
+  close();render();
+  toast(connection?'Sendt til Homey · '+entry.name:entry.name+' · Demo');
+  if(connection)refreshPlayer(connection);
+}
+function refreshPlayer(connection){
+  for(const delay of [600,2400])setTimeout(()=>{if(connection===profile)refresh()},delay);
 }
 async function saveMusic(config){
   check(isOwner(),'Bare administrator kan endre musikkoppsettet.');
@@ -428,7 +476,7 @@ async function runMusic(key,id){
     await refresh(true);throw e;
   }finally{volumeQueue=null}
   render();
-  for(const delay of [600,2400])setTimeout(()=>{if(connection===profile)refresh()},delay);
+  refreshPlayer(connection);
 }
 
 async function submitForm(form){
@@ -454,10 +502,9 @@ async function dispatch(action,id,element){
       return sheet('musicRemove','Fjern musikk?', '<p>Spilleren fjernes fra dashboardet på begge telefonene. Flowene beholdes i Homey.</p>'+button('musicDelete','Fjern musikk','bin','danger')+button('close','Avbryt','','secondary'));
     }
     case 'musicDelete':return saveMusic(null);
-    case 'playlists':{
-      check(board.music?.lists.length,'Ingen spillelister lagt til.');
-      return sheet('playlists','Spillelister',music.listSheet(board.music,lastList)+(isOwner()?button('musicEdit','Rediger musikk','edit','secondary'):''));
-    }
+    case 'playlists':return playlists();
+    case 'sonosPlay':return sonosChoice(id,false);
+    case 'sonosPin':return sonosChoice(id,true);
     case 'musicList':{
       check(screen==='playlists'&&formRev===board.rev,'Spillelistene er endret. Åpne dem på nytt.');
       close();return runMusic('list',id);
@@ -493,6 +540,7 @@ async function dispatch(action,id,element){
     case 'edit':return edit(byId(id));
     case 'add':return add();
     case 'new':return edit();
+    case 'deviceInfo':return deviceInfo();
     case 'detail':return detail(byId(id));
     case 'tab':{
       picker.type=id;
@@ -531,7 +579,11 @@ async function dispatch(action,id,element){
       $('.chip[aria-pressed="true"]')?.scrollIntoView({block:'nearest',inline:'nearest'});return;
     }
     case 'run':return runAction(byId(id));
-    case 'toggle':return runAction(byId(id),!byId(id).on);
+    case 'toggle':{
+      const t=byId(id);
+      check(t?.kind==='switch'&&typeof t.on==='boolean','Oppdater status før du fortsetter.');
+      return runAction(t,!t.on);
+    }
     case 'setOn':case 'setOff':return runAction(byId(target),action==='setOn');
     case 'confirm':{
       check(confirmAction?.rev===board.rev,'Oppsettet ble endret. Åpne kortet igjen.');

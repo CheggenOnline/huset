@@ -18,9 +18,26 @@ Hold nøkler og hjemmeopplysninger utenfor repoet. Andre sider på samme GitHub 
 
 Koden ble flyttet fra [webapps/huset](https://github.com/CheggenOnline/webapps/tree/71d5661712649ef8a8f939ef5e26667d85f7b87a/huset). Behold lagringsnavnene i `phone.js` og `homey.js` ved oppdateringer slik at gamle installasjoner kan finne sitt oppsett.
 
-## Musikk
+## Enheter
 
-Som administrator velger du **Innstillinger → Musikk**. Gi seksjonen et navn og velg eventuelt en høyttaler. Under **Legg til spillelister** kan du søke opp vanlige og avanserte Flows som kan startes manuelt. Velg én Flow per spilleliste. Endre visningsnavn og flytt listene med pilene.
+Trykk hvor som helst på en bryterflis for å slå enheten av eller på. Gult ikon betyr at lyset er på. Andre enheter som er på, har blått ikon. Sensorer viser måleverdien. Bruk romfilteret til å skille mellom like navn. Under **Innstillinger → Enhetsdetaljer** finner du status og lysstyrke for dimbare lys. Eventuelle bekreftelser du har valgt per bryter gjelder fortsatt.
+
+## Sonos gjennom Homey
+
+1. Velg **Innstillinger → Musikk** som administrator. Velg en høyttaler fra [Sonos-appen i Homey](https://homey.app/no-no/app/com.sonos/).
+2. Trykk på **Test Sonos**. Testen teller spillelister og favoritter som Homey tilbyr for høyttaleren. Den starter ingen musikk og lagrer ingen endringer.
+3. Velg **Vis Sonos-lister og favoritter** og trykk **Lagre musikk**. Valget deles med begge telefonene. Når Huset gjenkjenner en Sonos-høyttaler, er dette forhåndsvalgt.
+4. Åpne **Spillelister** i minispilleren. Trykk på et navn for å spille på den valgte høyttaleren. Administrator kan trykke på stjernen for å feste valget øverst på begge telefonene.
+
+Listen hentes på nytt hver gang den åpnes. **Oppdater** henter den på nytt mens den er åpen. Søk filtrerer resultatene. Hvis du savner en liste, skriv inn navnet og trykk **Søk også i Sonos via Homey**. For en Spotify-liste kan du prøve å lagre den som favoritt i Sonos. Utvalget avhenger av hva Sonos-kortene i Homey returnerer.
+
+**Vis Flows** gir lesetilgang til kortene. Direkte avspilling bruker [runFlowCardAction](https://athombv.github.io/node-homey-api/HomeyAPIV3Local.ManagerFlow.html#runFlowCardAction) og krever **Flows** (`homey.flow`) på telefonen som sender kommandoen. Denne tilgangen gir også rett til å endre Flows. For å beholde mer begrensede rettigheter kan dere bruke egne, forhåndsvalgte Flows med **Start Flows**.
+
+Huset bruker samme Homey-tilkobling som før. Sonos-valgene og avspillingskommandoene lagres ikke i dashboardet. Bare innstillingen og korte ID-er for festede valg deles i tillegg til det vanlige musikkoppsettet.
+
+## Musikk og egne Flows
+
+Under **Innstillinger → Musikk → Legg til spillelister** kan du søke opp vanlige og avanserte Flows som kan startes manuelt. Disse snarveiene kan kombineres med de automatiske Sonos-listene. Endre visningsnavn og flytt snarveiene med pilene.
 
 Velg hver sin Flow for **Volum ned** og **Volum opp**. Velg **Lagre musikk**. Begge telefonene kan nå starte de valgte Flowene med ett trykk. Velg kun handlinger som er trygge å kjøre uten ekstra bekreftelse. En administrator trenger å kunne se Flows, og begge telefonene må kunne starte Flows.
 

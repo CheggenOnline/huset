@@ -1,3 +1,5 @@
+import {discover,isSonos,playSelection} from './sonos.js?v=3';
+
 // Only the panel definition is shared. Live values and keys are never written to the variable.
 export const variableName = 'Huset_Dashboard_v1';
 export const symbolNames = {pendant:'Taklys',bulb:'Lyspære',floor:'Gulvlampe',table:'Bordlampe',outdoor:'Utelys',power:'Bryter',plug:'Kontakt',tv:'TV',fan:'Vifte',coffee:'Kaffe',speaker:'Høyttaler',heat:'Varme',thermo:'Temperatur',sunrise:'Morgen',home:'Hjem',away:'Borte',movie:'Film',moon:'Natt',sun:'Dag',play:'Start'};
@@ -53,6 +55,12 @@ async function request(c,path,method='GET',body,image=false){
     const received=res.headers.get('x-homey-id');
     check(!id||!received||received===id,'Homey-ID stemmer ikke med svaret.');
     if(res.status===401)throw new Error('Homey avviste nøkkelen. Sjekk at den hører til denne Homey-en og fortsatt er aktiv.');
+    if(!res.ok&&path.startsWith('flow/flowcardaction')){
+      if(res.status===403)throw new Error(write?
+        'Homey avviste avspillingen (403). Direkte avspilling krever «Flows» (homey.flow) på denne telefonen. Du kan fortsatt bruke lagrede Flows med «Start Flows».':
+        'Homey avviste lesing (403). Sjekk «Vis Flows» på denne telefonen.');
+      if([400,404].includes(res.status))throw Object.assign(new Error('Homey fant ikke et gyldig Sonos-valg ('+res.status+'). Oppdater listen og prøv igjen.'),{status:res.status});
+    }
     if(res.status===403){
       if(path.startsWith('logic/')&&write)throw new Error('Nøkkelen mangler skrivetilgang. Velg hovedvalget «Variabler» i Homey. «Vis variabler» gir kun lesetilgang.');
       const scope=path.startsWith('logic/')?'lese variabler':path.startsWith('flow/')?(write?'starte Flows':'lese Flows'):write?'styre enheter':'lese enheter';
@@ -225,8 +233,8 @@ export async function control(c,tile,value){
 }
 
 
-// Music configuration is shared. Only explicitly selected flows and the speaker ID
-// are saved in Logic. Media metadata is derived from each fresh device response.
+// The speaker, shortcut configuration and opaque pin IDs are shared in Logic.
+// Media metadata is derived from each fresh device response.
 export const musicButtons=['down','up','prev','toggle','next'];
 function flowKey(id) {
   check(typeof id==='string'&&/^[fa]_[a-zA-Z0-9_-]{1,100}$/.test(id),'Ugyldig Flow i musikkoppsettet.');
@@ -246,7 +254,14 @@ export function musicLayout(m){
   for(const key of musicButtons)if(m.controls[key])controls[key]=flowKey(m.controls[key]);
   check(!controls.down||controls.down!==controls.up,'Velg forskjellige Flows for volum opp og ned.');
   check(lists.length||speaker||Object.keys(controls).length,'Velg en spilleliste, en høyttaler eller en Flow.');
-  return {name:str(m.name,28),speaker,lists,controls};
+  const result={name:str(m.name,28),speaker,lists,controls};
+  if(speaker&&typeof m.sonos==='boolean')result.sonos=m.sonos;
+  if(m.pins?.length){
+    check(Array.isArray(m.pins)&&m.pins.length<=60&&m.pins.every(id=>typeof id==='string'&&/^[0-9a-f]{32}$/.test(id)),
+      'Du kan feste opptil 60 Sonos-valg.');
+    result.pins=[...new Set(m.pins)];
+  }
+  return result;
 }
 const transport={prev:'speaker_prev',toggle:'speaker_playing',next:'speaker_next'};
 function audioDevice(d){
@@ -257,7 +272,7 @@ function audioDevice(d){
 function speakers(raw,zones){
   return itemList(raw).filter(audioDevice).map(d=>({
     id:d.id,name:[String(d.name||'Høyttaler').slice(0,60),zones?.[d.zone]?.name||d.zoneName].filter(Boolean).join(' · '),
-    available:d.available!==false&&d.ready!==false,
+    available:d.available!==false&&d.ready!==false,sonos:isSonos(d),
   })).sort((a,b)=>a.name.localeCompare(b.name,'nb'));
 }
 function albumImage(d){
@@ -272,7 +287,7 @@ function albumImage(d){
 export function nowPlaying(raw,id){
   if(!id)return null;
   const d=itemList(raw).find(x=>x.id===id&&audioDevice(x));
-  if(!d||d.available===false||d.ready===false)return {available:false};
+  if(!d||d.available===false||d.ready===false)return {available:false,sonos:!!d&&isSonos(d)};
   const caps=d.capabilitiesObj||{};
   const field=k=>typeof caps[k]?.value==='string'?caps[k].value.trim().slice(0,180):'';
   const playing=caps.speaker_playing?.value;
@@ -282,7 +297,7 @@ export function nowPlaying(raw,id){
     can[key]=!!(caps[cap]||d.capabilities?.includes?.(cap))&&caps[cap]?.setable!==false&&
       (key!=='toggle'||typeof playing==='boolean');
   }
-  return {available:true,name:String(d.name||'Høyttaler').slice(0,60),track:field('speaker_track'),
+  return {available:true,sonos:isSonos(d),name:String(d.name||'Høyttaler').slice(0,60),track:field('speaker_track'),
     artist:field('speaker_artist'),album:field('speaker_album'),image:albumImage(d),
     playing:typeof playing==='boolean'?playing:null,
     volume:Number.isFinite(volume)&&volume>=0&&volume<=1?Math.round(volume*100):null,can};
@@ -292,11 +307,23 @@ export async function cover(c,id){
   // Never follow an image URL supplied by a device or send the key to a cover provider.
   return request(c,id,'GET',null,true);
 }
-export async function musicCommand(c,board,action,id){
+async function currentMusic(c,board){
   const current=await readLayout(c);
   const m=current.music;
   check(m&&current.rev===board.rev&&JSON.stringify(m)===JSON.stringify(musicLayout(board.music)),
     'Musikkoppsettet ble endret. Oppdater og prøv igjen.');
+  return m;
+}
+export function getSonos(c,speaker,query=''){
+  return discover(path=>request(c,path),speaker,query);
+}
+export async function playSonos(c,board,entry){
+  const m=await currentMusic(c,board);
+  check(m.speaker&&(m.sonos??board.media?.sonos)&&board.media?.available,'Sjekk at Sonos-høyttaleren er tilkoblet.');
+  return playSelection((path,body)=>request(c,path,'POST',body),m.speaker,entry);
+}
+export async function musicCommand(c,board,action,id){
+  const m=await currentMusic(c,board);
   check(action==='list'||musicButtons.includes(action));
   const target=action==='list'?m.lists.find(p=>p.id===id)?.id:m.controls[action];
   if(target){

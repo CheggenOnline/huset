@@ -1,4 +1,4 @@
-import {credentials,check} from './homey.js';
+import {credentials,check} from './homey.js?v=3';
 
 const prefix='webapps.huset.';
 export const ios=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
