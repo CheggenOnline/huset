@@ -1,5 +1,5 @@
 import {icon} from './icons.js';
-import {getWeather} from './homey.js?v=9';
+import {getWeather} from './homey.js?v=10';
 
 const hour=3600000;
 const clock=new Intl.DateTimeFormat('nb-NO',{timeZone:'Europe/Oslo',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});

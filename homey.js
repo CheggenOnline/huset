@@ -1,4 +1,4 @@
-import {discover,isSonos,playSelection,prepareGroup,groupVolumeCommand} from './sonos.js?v=7';
+import {discover,isSonos,playSelection,prepareGroup,groupVolumeCommand} from './sonos.js?v=10';
 
 import {cleanFloors,readings,liveHouse} from './house-model.js?v=9';
 
@@ -73,7 +73,11 @@ async function request(c,path,method='GET',body,image=false,group=false){
         throw new Error('Kunne ikke stille inn gruppevolumet i Homey ('+res.status+').');
       }
       if(group&&res.status===403)throw new Error(write?'Gruppering krever «Flows» (homey.flow) på denne telefonen.':'Sjekk «Vis Flows» på denne telefonen.');
-      if(group&&[400,404].includes(res.status))throw Object.assign(new Error('Sonos-gruppen ble ikke funnet. Sjekk høyttalerne i Homey.'),{status:res.status});
+      if(group&&[400,404].includes(res.status)){
+        const phase=write?'Homey avviste grupperingen':path.endsWith('/flowcardaction')?
+          'Kunne ikke hente handlingskortene fra Homey':'Homey kunne ikke hente spillerlisten';
+        throw Object.assign(new Error(phase+' ('+res.status+').'),{status:res.status});
+      }
       if(res.status===403)throw new Error(write?
         'Homey avviste avspillingen (403). Direkte avspilling krever «Flows» (homey.flow) på denne telefonen. Du kan fortsatt bruke lagrede Flows med «Start Flows».':
         'Homey avviste lesing (403). Sjekk «Vis Flows» på denne telefonen.');

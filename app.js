@@ -2,12 +2,12 @@ import {icon as i, roomIcon} from './icons.js';
 import {demoReadings} from './house-model.js?v=9';
 import {mountEditor as mountHouse} from './house-editor.js?v=9';
 import * as house from './house-view.js?v=9';
-import * as sections from './sections.js?v=9';
-import * as homey from './homey.js?v=9';
-import * as music from './music.js?v=9';
-import {updateWeather,weatherDetails} from './weather.js?v=9';
-import {lamp,shortcut,check,symbolNames,deviceIcons,scenes} from './homey.js?v=9';
-import {installed,memorable,recall,remember,forget,getDemo,storeDemo,demo,runDemo} from './phone.js?v=9';
+import * as sections from './sections.js?v=10';
+import * as homey from './homey.js?v=10';
+import * as music from './music.js?v=10';
+import {updateWeather,weatherDetails} from './weather.js?v=10';
+import {lamp,shortcut,check,symbolNames,deviceIcons,scenes} from './homey.js?v=10';
+import {installed,memorable,recall,remember,forget,getDemo,storeDemo,demo,runDemo} from './phone.js?v=10';
 
 const $=s=>document.querySelector(s);
 const esc=value=>String(value??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));

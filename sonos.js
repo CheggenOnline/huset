@@ -119,21 +119,32 @@ export function groupVolumeCommand(cards,speaker,percent){
   return null;
 }
 
-// Join is an action on each follower, with the existing player's group as
-// the argument. Only use a join card from that follower and its own choices.
+// The card belongs to the follower. On a device-scoped Homey card only
+// "device" can be the implicit owner. A second device field is the target,
+// and unlike an autocomplete argument it has no list endpoint.
+function joinTarget(card,playerCard){
+  const args=Object.values(card.args||{}).filter(a=>a&&!(a.type==='device'&&a.name==='device'));
+  if(!args.length)return {name:'player'};
+  const targets=args.filter(a=>{
+    if(typeof a.name!=='string'||!/^[a-zA-Z0-9_-]{1,60}$/.test(a.name)||a.name in Object.prototype)return false;
+    if(playerCard&&a.type==='device')return true;
+    return (!a.type||['device','autocomplete','dropdown'].includes(a.type))&&
+      /^(?:other|target|main|sonos)?(?:player|speaker|device|group|target|coordinator|master|leader|groupleader|groupplayer|room|zone)(?:id|2)?$/.test(normalized(a.name));
+  });
+  if(targets.length!==1||args.some(a=>a!==targets[0]&&a.optional!==true&&a.required!==false))return null;
+  return targets[0];
+}
 function joinCard(cards,speaker){
   const candidates=[];
   for(const {card,short,paths} of scopedCards(cards,speaker.id)){
     const id=normalized(short).replace(/^(?:cloud|local)/,'').replace(/v?\d+$/,'');
     if(!/^(?:sonos)?(?:join(?:another)?(?:sonos)?(?:players?|speaker)?(?:group)?(?:of(?:player|speaker)?)?|groupjoin|groupwith(?:player|speaker)?|group)$/.test(id))continue;
-    const args=Object.values(card.args||{}).filter(a=>a&&a.type!=='device');
-    const arg=args.find(a=>typeof a.name==='string'&&/^[a-zA-Z0-9_-]{1,60}$/.test(a.name)&&
-      /^(?:sonos)?(?:player|speaker|group|target|coordinator|master|leader|groupleader|groupplayer|room|zone)(?:id)?$/.test(normalized(a.name))&&
-      (!a.type||a.type==='autocomplete'||a.type==='dropdown'));
-    if((args.length&&!arg)||args.some(a=>a!==arg&&a.required!==false&&a.optional!==true))continue;
-    if(id==='group'&&!arg)continue;
-    candidates.push({paths,arg:arg?.name||'player',dropdown:arg?.type==='dropdown'?arg.values:null,
-      score:(card.deprecated?0:4)+(arg?2:0)+(id.includes('join')?1:0)});
+    const playerCard=id==='joinplayer';
+    const arg=joinTarget(card,playerCard);
+    if(!arg||(id==='group'&&!arg.type))continue;
+    if(arg.type==='dropdown'&&(!arg.values||typeof arg.values!=='object'))continue;
+    candidates.push({paths,short,playerCard,arg:arg.name,type:arg.type,dropdown:arg.type==='dropdown'?arg.values:null,
+      score:(card.deprecated?0:12)+(arg.type?4:0)+(arg.type==='device'?2:0)+(playerCard?2:id.includes('join')?1:0)});
   }
   const match=candidates.sort((a,b)=>b.score-a.score)[0];
   if(!match)throw new Error('Fant ikke «Bli med i gruppen til» for '+speaker.name+' i Homey. Sjekk Sonos-appen og Flow-tilgangen.');
@@ -150,7 +161,22 @@ function label(value){
 }
 async function planJoin(get,cards,leader,speaker){
   const action=joinCard(cards,speaker);
-  const {path,values}=action.dropdown?{path:action.paths[0],values:Object.values(action.dropdown)}:await readChoices(get,action,'');
+  const deviceJoin=()=>({
+    speaker:speaker.name,labels:null,
+    makeCommand:()=>({path:action.paths[0]+'/run',body:{args:{[action.arg]:{id:leader.id,name:leader.name}}}})
+  });
+  if(action.type==='device'||(action.playerCard&&!action.type))return deviceJoin();
+  let result;
+  try{
+    result=action.dropdown?{path:action.paths[0],values:Object.values(action.dropdown)}:await readChoices(get,action,'');
+  }catch(e){
+    // Some versions describe join_player as an autocomplete even though the
+    // action takes a paired Homey device. Fallback only on rejected lookups,
+    // never after an empty/ambiguous result, a permission error or a POST.
+    if(action.playerCard&&[400,404].includes(e.status))return deviceJoin();
+    throw new Error('Kunne ikke hente hovedhøyttalere for '+speaker.name+' ('+action.short+', '+action.arg+'). '+e.message);
+  }
+  const {path,values}=result;
   const choices=values.filter(v=>v&&typeof v==='object'&&label(v)&&(!action.dropdown||v.id!=null));
   if(!choices.length)throw new Error(speaker.name+' – Homey fant ingen Sonos-spillere å bli med hos.');
   const ids=new Set([...playerIds(leader),...playerIds(leader.data||{})]);
@@ -165,6 +191,8 @@ async function planJoin(get,cards,leader,speaker){
 }
 export async function prepareGroup(get,players){
   const [leader,...followers]=players;
+  if(!followers.length||players.some(s=>typeof s?.id!=='string'||!/^[a-zA-Z0-9_-]{1,100}$/.test(s.id))||
+    new Set(players.map(s=>s.id)).size!==players.length)throw new Error('Velg to forskjellige Sonos-høyttalere.');
   const cards=await get(root);
   const joins=await Promise.all(followers.map(s=>planJoin(get,cards,leader,s)));
   return {
@@ -177,7 +205,7 @@ export async function prepareGroup(get,players){
         try{await post(command.path,command.body)}
         catch(e){
           const prior=n?joins.slice(0,n).map(j=>j.speaker).join(', ')+' ble lagt til. ':'';
-          throw new Error(prior+'Kunne ikke bekrefte gruppering av '+joins[n].speaker+'. '+e.message);
+          throw new Error(prior+'Kunne ikke legge '+joins[n].speaker+' til i gruppen til '+leader.name+'. '+e.message);
         }
       }
     }
