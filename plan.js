@@ -1,4 +1,4 @@
-import {encodePlan,decodePlan} from './house-model.js?v=9';
+import {encodePlan,decodePlan} from './house-model.js?v=11';
 
 function surface(w,h){
   const c=document.createElement('canvas');
@@ -83,12 +83,12 @@ export function sampleFloor(){
   for(const [x,y,w,h] of [[63,11,97,18],[350,11,88,18],[541,11,75,18],[12,320,16,86],[691,247,18,104],[383,440,121,18],[557,440,81,18]]){
     ctx.fillStyle='#fff';ctx.fillRect(x,y,w,h);ctx.strokeRect(x+2,y+2,w-4,h-4);
   }
-  const room=(name,x,y,device,caps)=>({name,x,y,sensors:caps.map(cap=>({device,cap}))});
+  const room=(name,x,y,zoneId,primary)=>({name,x,y,zoneId,sensors:[],...(primary?{primary:zoneId+':'+primary}:{})});
   return {plan:linework(ctx),rooms:[
-    room('Stue',.69,.75,'living',['measure_temperature','measure_humidity','measure_co2']),
-    room('Kjøkken',.21,.31,'kitchen',['measure_temperature','measure_power']),
-    room('Soverom',.22,.79,'bed',['measure_temperature','alarm_contact']),
-    room('Bad',.57,.28,'bath',['measure_humidity','measure_temperature'])
+    room('Stue',.69,.75,'living'),
+    room('Kjøkken',.21,.31,'kitchen'),
+    room('Soverom',.22,.79,'bed'),
+    room('Bad',.57,.28,'bath','measure_humidity')
   ]};
 }
 

@@ -1,6 +1,5 @@
 import {icon} from './icons.js';
-import {sensorKey} from './house-model.js?v=9';
-import {createScene,paint} from './house-scene.js?v=9';
+import {createScene,paint} from './house-scene.js?v=11';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fit=(n,min,max)=>Math.max(min,Math.min(n,max));
@@ -34,7 +33,31 @@ function attach(root,block,state,offline){
   const camera=large?(state.camera??={zoom:1,x:null,y:null}):null;
   const el=sel=>root.querySelector(sel);
   let frame=0,drag=null,model=null,pins=[],sizes=[];
-  const value=s=>offline?'—':block.live?.[sensorKey(s)]?.value||'—';
+  const value=s=>offline?'—':s.value||'—';
+  const lit=r=>offline?0:r.lights.filter(l=>l.on===true).length;
+  function lampSummary(r){
+    const total=r.lights.length,count=lit(r);
+    if(offline)return total+' lys · frakoblet';
+    if(r.lights.every(l=>l.on===null))return 'Lysstatus ukjent';
+    if(r.lights.some(l=>l.on===null))return total+' lys · '+count+' på';
+    return total===1?(count?'Lys på':'Lys av'):count+' av '+total+' lys på';
+  }
+  function marker(r,i){
+    const count=lit(r),bulb=count?icon('bulb',13):'';
+    const lights=count?count+' på':offline||r.lights.some(l=>l.on===null)?'—':'Lys av';
+    const label=r.values.length?value(r.values[0]):r.lights.length?lights:'';
+    return '<button type="button" class="roomPin" data-room-index="'+i+'"><span>'+esc(r.name)+'</span>'+
+      (label?'<strong>'+bulb+esc(label)+'</strong>':'')+'</button>';
+  }
+  function lightButton(t){
+    const current=!offline&&t.on!==null;
+    const enabled=current&&t.writable;
+    const status=offline?'Frakoblet':!t.available?'Utilgjengelig':!current?'Ukjent':
+      t.on?(t.level!==null&&t.level>0?t.level+' %':'På'):'Av';
+    return '<button type="button" class="roomLight'+(current?'':' unknownLight')+'" data-do="houseLight" data-id="'+esc(t.id)+'" data-zone="'+esc(t.zoneId)+'" '+
+      (current?'aria-pressed="'+t.on+'" ':'')+(enabled?'':'disabled')+'>'+icon('bulb',18)+
+      '<span>'+esc(t.name)+'</span><small>'+status+'</small></button>';
+  }
   const floor=()=>block.floors[state.floor];
   function readings(){
     const rooms=floor().rooms;
@@ -43,14 +66,30 @@ function attach(root,block,state,offline){
       return;
     }
     const r=rooms[state.room];
+    const {values,lights}=r;
+    const roomKey=state.floor+'-'+state.room;
+    function group(rows,title,kind,format){
+      if(!rows.length)return '';
+      const fold=!large&&r.zoneId&&rows.length>4;
+      const expanded=state[kind]===roomKey;
+      const toggle=fold?'<button class="roomMore" type="button" data-reveal="'+kind+'" aria-expanded="'+expanded+'">'+
+        (expanded?'Vis færre':'Vis alle '+rows.length+' '+title)+icon(expanded?'up':'down',15)+'</button>':'';
+      return '<div class="'+kind+'">'+(fold&&!expanded?rows.slice(0,4):rows).map(format).join('')+'</div>'+toggle;
+    }
     el('.roomStats').innerHTML='<div class="roomName">'+icon('room',17)+select('showRoom','Velg rom',rooms,state.room)+'</div>'+
-      '<div class="roomValues">'+(r.sensors.length?r.sensors.map(s=>{
-        const info=block.live?.[sensorKey(s)];
-        const title=info?.title||s.cap.split('.')[0].replace(/^(measure|meter|alarm)_/,'');
-        const subtitle=offline?'Frakoblet':!info||info.missing?'Utilgjengelig':info.source;
+      (lights.length?'<small class="lampCount">'+icon('bulb',15)+lampSummary(r)+'</small>':'')+
+      (!values.length&&!lights.length?'<small>'+(r.zoneId?'Ingen lys eller målinger i sonen':'Ingen målinger valgt')+'</small>':'')+
+      group(values,'målinger','roomValues',s=>{
+        const title=s.title||s.cap.split('.')[0].replace(/^(measure|meter|alarm)_/,'');
+        const subtitle=offline?'Frakoblet':s.missing?'Utilgjengelig':s.source;
         return '<div class="measurement"><small>'+esc(title)+'</small><strong>'+esc(value(s))+'</strong>'+
-          (large||!info||info.missing||offline?'<small>'+esc(subtitle)+'</small>':'')+'</div>';
-      }).join(''):'<small>Ingen målinger valgt</small>')+'</div>';
+          (r.zoneId||large||s.missing||offline?'<small>'+esc(subtitle)+'</small>':'')+'</div>';
+      })+group(lights,'lys','roomLights',lightButton);
+    for(const btn of root.querySelectorAll('[data-reveal]'))btn.onclick=()=>{
+      const kind=btn.dataset.reveal;
+      state[kind]=state[kind]===roomKey?null:roomKey;
+      readings();
+    };
   }
   function draw(){
     frame=0;
@@ -124,8 +163,7 @@ function attach(root,block,state,offline){
       '<div class="planModes"><button type="button" data-mode="2d">2D</button><button type="button" data-mode="3d">3D</button></div>'+
       (large?'':'<button class="fullPlan" type="button" data-do="houseFull" aria-label="Forstørr husoversikt">'+expand+'</button>')+'</div>'+
       '<div class="planStage" role="group" tabindex="0" aria-label="Plantegning. Dra sidelengs eller bruk piltastene for å rotere.">'+
-      '<canvas aria-hidden="true"></canvas>'+rooms.map((r,i)=>'<button type="button" class="roomPin" data-room-index="'+i+'">'+
-        '<span>'+esc(r.name)+'</span>'+(r.sensors.length?'<strong>'+esc(value(r.sensors[0]))+'</strong>':'')+'</button>').join('')+'</div>'+
+      '<canvas aria-hidden="true"></canvas>'+rooms.map(marker).join('')+'</div>'+
       (large?'<div class="zoomTools"><button type="button" data-zoom="-1" aria-label="Zoom ut">−</button><output></output>'+
         '<button type="button" data-zoom="1" aria-label="Zoom inn">+</button></div>':'')+
       '<div class="cameraBar">'+(large?'<label>Vinkel<input type="range" name="tilt" min="15" max="68" value="'+Math.round(state.tilt*180/Math.PI)+'"></label>':'<small>Dra for å rotere</small>')+

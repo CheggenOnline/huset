@@ -1,5 +1,5 @@
-import {decodePlan} from './house-model.js?v=9';
-import {planImage} from './plan.js?v=9';
+import {decodePlan} from './house-model.js?v=11';
+import {planImage} from './plan.js?v=11';
 
 // Trace the long runs of ink on each axis. Short strokes, furniture and
 // lettering stay in the floor texture instead of becoming full-height walls.

@@ -1,13 +1,13 @@
 import {icon as i, roomIcon} from './icons.js';
-import {demoReadings} from './house-model.js?v=9';
-import {mountEditor as mountHouse} from './house-editor.js?v=9';
-import * as house from './house-view.js?v=9';
-import * as sections from './sections.js?v=10';
-import * as homey from './homey.js?v=10';
-import * as music from './music.js?v=10';
-import {updateWeather,weatherDetails} from './weather.js?v=10';
-import {lamp,shortcut,check,symbolNames,deviceIcons,scenes} from './homey.js?v=10';
-import {installed,memorable,recall,remember,forget,getDemo,storeDemo,demo,runDemo} from './phone.js?v=10';
+import {demoCatalog,houseCatalog,liveHouse} from './house-model.js?v=11';
+import {mountEditor as mountHouse} from './house-editor.js?v=11';
+import * as house from './house-view.js?v=11';
+import * as sections from './sections.js?v=11';
+import * as homey from './homey.js?v=11';
+import * as music from './music.js?v=11';
+import {updateWeather,weatherDetails} from './weather.js?v=11';
+import {lamp,shortcut,check,symbolNames,deviceIcons,scenes} from './homey.js?v=11';
+import {installed,memorable,recall,remember,forget,getDemo,storeDemo,demo,runDemo} from './phone.js?v=11';
 
 const $=s=>document.querySelector(s);
 const esc=value=>String(value??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
@@ -173,7 +173,12 @@ function dashboardSection(b,style){
   return wrap('devices',filters+'<div class="tiles '+(compact?'compact':'standard')+'">'+
     list.map(t=>t.kind==='button'?pressCard(t,compact):compact?compactCard(t):classicCard(t)).join('')+'</div>');
 }
+function sampleRooms(){return demoCatalog(itemsFor('devices').filter(lamp))}
 function render(){
+  if(!profile&&board.blocks.some(b=>b.floors?.length)){
+    const catalog=sampleRooms();
+    board={...board,blocks:board.blocks.map(b=>b.floors?.length?liveHouse(b,catalog):b)};
+  }
   const scroll=new Map(Array.from(document.querySelectorAll('.filters'),el=>[el.closest('[data-block]').dataset.block,el.scrollLeft]));
   const focus=document.activeElement;
   const oldFocus=focus?.closest('main')&&focus.dataset.do?[focus.dataset.do,focus.dataset.id,focus.dataset.room,focus.closest('[data-block]')?.dataset.block]:null;
@@ -228,11 +233,21 @@ async function saveBoard(next,rev=formRev){
   }
   render();
 }
+// Only materialize switches from the current, linked zone. The shared
+// layout never supplies a device ID or a capability for a linked light.
+function roomLight(id,zoneId,source=board){
+  const block=blockFor(activeId,source);
+  const room=block?.floors?.flatMap(f=>f.rooms).find(r=>r.zoneId===zoneId);
+  const light=room?.lights?.find(l=>l.id===id&&l.zoneId===zoneId);
+  if(!light?.available||!light.writable||typeof light.on!=='boolean')return;
+  const confirm=itemsFor('devices',source).some(t=>t.id===id&&t.confirm);
+  return {...light,confirm};
+}
 async function runAction(t,value,confirmed=false){
   check(!issue&&t&&t.available!==false,'Oppdater status før du fortsetter.');
   const mood=t.kind==='mood',press=t.kind==='button',preset=shortcut(t)||mood||press;
   if(t.confirm&&!confirmed){
-    confirmAction={id:t.id,value,rev:board.rev};
+    confirmAction={id:t.id,value,rev:board.rev,zoneId:t.zoneId};
     const what=press?'Trykke på':mood?'Aktivere':shortcut(t)?'Starte Flowen':typeof value==='boolean'?(value?'Slå på':'Slå av'):'Endre lysstyrken for';
     sheet('confirm',what+' '+t.name+'?',(shortcut(t)?note('Dette starter en Flow i Homey.','play'):'')+button('confirm','Bekreft','','primary')+button('close','Avbryt','','secondary'));
     return;
@@ -241,9 +256,18 @@ async function runAction(t,value,confirmed=false){
   if(screen==='confirm')close();
   if(profile){
     const oldRev=board.rev;
-    if(preset||t.confirm){
+    if(preset||t.confirm||t.zoneId){
       const latest=await homey.read(profile);
       check(latest.rev===oldRev,'Oppsettet er endret. Oppdater før du fortsetter.');
+      if(t.zoneId){
+        const current=roomLight(t.id,t.zoneId,latest);
+        if(!current||current.on===value){
+          board=latest;render();
+          check(current,'Lyset er flyttet eller utilgjengelig. Sjekk rommet i Homey.');
+          return;
+        }
+        t=current;
+      }
       if(press){
         const current=blockFor(activeId,latest)?.items?.find(d=>d.id===t.id);
         check(current?.kind==='button'&&current.available&&current.pressCap===t.pressCap,'Knappen er utilgjengelig eller endret. Oppdater status.');
@@ -254,7 +278,8 @@ async function runAction(t,value,confirmed=false){
     catch(e){await refresh(true);throw e}
     await wait(330);
     await refresh(true);
-    if(!preset&&!issue&&typeof value==='boolean'&&byId(t.id)?.on!==value)toast('Sendt. Venter på enheten.');
+    const updated=t.zoneId?roomLight(t.id,t.zoneId):byId(t.id);
+    if(!preset&&!issue&&typeof value==='boolean'&&updated?.on!==value)toast('Sendt. Venter på enheten.');
   }else{
     const tiles=itemsFor('devices');
     if(preset){runDemo({tiles,moods:t.kind==='mood'?[t]:[]},t.id);toast(t.name+' · Demo')}
@@ -443,15 +468,15 @@ function editSection(){
 }
 async function editHouse(block){
   const rev=board.rev;
-  sheet('houseLoading','Oversikt hus','<p class="waiting">Henter sensorer …</p>','manage');
-  let sensors,warning='';
-  try{sensors=profile?await homey.sensorCatalog(profile):demoReadings()}
-  catch(e){sensors=new Map();warning=note(e.message,'warn')}
+  sheet('houseLoading','Oversikt hus','<p class="waiting">Henter rom, sensorer og lys …</p>','manage');
+  let catalog,warning='';
+  try{catalog=profile?await homey.floorCatalog(profile):sampleRooms()}
+  catch(e){catalog=houseCatalog({},null);warning=note(e.message,'warn')}
   check(rev===board.rev&&screen==='houseLoading','Åpne oppsettet på nytt.');
   sheet('houseEdit','Rediger husoversikt',warning+'<form id="houseForm">'+
     '<div id="houseSettings">'+sections.nameField(block)+sections.sizeField(block)+'</div>'+
     '<div id="floorEditor"></div></form>','manage');
-  houseDraft=mountHouse($('#houseForm'),block,sensors,!profile,error);
+  houseDraft=mountHouse($('#houseForm'),block,catalog,!profile,error);
 }
 async function saveHouse(data){
   check(isOwner()&&screen==='houseEdit'&&houseDraft&&formRev===board.rev,'Oppsettet er endret. Åpne det på nytt.');
@@ -463,7 +488,7 @@ function removeSection(){
   if(screen==='manage')guardDraft();
   check(isOwner()&&blockFor()&&formRev===board.rev,'Oppsettet er endret. Åpne det på nytt.');
   const back=screen==='manage'?'manage':'editSection';
-  const message=blockFor().type==='house'?'Seksjonen, plantegningene og rommarkørene slettes fra begge telefonene. Sensorene i Homey beholdes.':
+  const message=blockFor().type==='house'?'Seksjonen, plantegningene og rommarkørene slettes fra begge telefonene. Lys og sensorer i Homey beholdes.':
     'Seksjonen og kortene i den fjernes fra dashboardet på begge telefonene. Andre seksjoner og innholdet i Homey beholdes.';
   sheet('removeSection','Slett «'+blockFor().name+'»?',
     '<p>'+message+'</p>'+button('deleteSection','Slett seksjon','bin','danger')+button(back,'Avbryt','','secondary'),back);
@@ -971,6 +996,11 @@ async function dispatch(action,id,element){
       $('[data-block="'+activeId+'"] .chip[aria-pressed="true"]')?.scrollIntoView({block:'nearest',inline:'nearest'});return;
     }
     case 'run':return runAction(byId(id));
+    case 'houseLight':{
+      const light=roomLight(id,element.dataset.zone);
+      check(light,'Lyset er ikke tilgjengelig. Oppdater og prøv igjen.');
+      return runAction(light,!light.on);
+    }
     case 'toggle':{
       const t=byId(id);
       check(t?.kind==='switch'&&typeof t.on==='boolean','Oppdater status før du fortsetter.');
@@ -979,7 +1009,8 @@ async function dispatch(action,id,element){
     case 'setOn':case 'setOff':return runAction(byId(target),action==='setOn');
     case 'confirm':{
       check(confirmAction?.rev===board.rev,'Oppsettet ble endret. Åpne kortet igjen.');
-      return runAction(byId(confirmAction.id),confirmAction.value,true);
+      const {id:confirmedId,zoneId,value}=confirmAction;
+      return runAction(zoneId?roomLight(confirmedId,zoneId):byId(confirmedId),value,true);
     }
     case 'refresh':await refresh(true);if(!issue)toast('Oppdatert');return;
   }

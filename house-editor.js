@@ -1,6 +1,6 @@
 import {icon} from './icons.js';
-import {cleanFloors,liveHouse,sensorKey} from './house-model.js?v=9';
-import {importPlan,planImage,sampleFloor} from './plan.js?v=9';
+import {cleanFloors,liveHouse,roomContent,sensorKey} from './house-model.js?v=11';
+import {importPlan,planImage,sampleFloor} from './plan.js?v=11';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const btn=(key,label,style='text',glyph='',i='')=>'<button type="button" class="'+style+'" data-plan="'+key+'" data-index="'+i+'">'+
@@ -11,7 +11,12 @@ const nameField=(key,label,value,placeholder='')=>'<label class="field">'+label+
 const emptyFloor=n=>({name:n+'. etasje',plan:null,rooms:[]});
 const normalize=x=>x.toLocaleLowerCase('nb').trim();
 
-export function mountEditor(form,block,sensors,demo,error){
+const countText=n=>n+(n===1?' måling':' målinger');
+const summary=({values,lights})=>countText(values.length)+' · '+lights.length+' lys';
+const manual=':manual';
+export function mountEditor(form,block,catalog,demo,error){
+  const {zones,sensors}=catalog;
+  const zoneName=id=>zones.find(z=>z.id===id)?.name.slice(0,40)||'';
   const root=form.querySelector('#floorEditor'),settings=form.querySelector('#houseSettings');
   const el=selector=>root.querySelector(selector);
   const floors=cleanFloors(block.floors);
@@ -34,7 +39,7 @@ export function mountEditor(form,block,sensors,demo,error){
       '<p class="placeHint">'+icon('plus',16)+'Trykk på tegningen for å legge til et rom.</p>';
     const roomList=f.rooms.length?'<div class="menugroup roomList">'+f.rooms.map((r,n)=>
       '<button type="button" class="menu" data-plan="room" data-index="'+n+'"><b>'+(n+1)+'</b><span><strong>'+esc(r.name)+'</strong><small>'+
-      (r.sensors.length?r.sensors.length+(r.sensors.length===1?' måling':' målinger'):'Ingen målinger')+'</small></span>'+icon('edit',17)+'</button>').join('')+'</div>':'';
+      (r.zoneId?summary(roomContent(r,catalog)):(r.sensors.length?countText(r.sensors.length):'Ingen målinger')+' · Manuelt')+'</small></span>'+icon('edit',17)+'</button>').join('')+'</div>':'';
     root.innerHTML=tabs+nameField('floorName','Navn på etasjen',f.name)+
       (f.plan?help+drawing+roomList:'<p class="hint">Bruk et bilde av én etasje med tydelige vegger. Har du en PDF, kan du ta et skjermbilde.</p>')+
       '<div class="floorTools">'+upload+(f.plan||floors.length>1?btn('removeFloor','Slett etasje','text removePlan','bin'):'')+'</div>'+
@@ -53,19 +58,63 @@ export function mountEditor(form,block,sensors,demo,error){
     const chosen=new Set(r.sensors.map(sensorKey));
     const options=new Map(sensors);
     for(const s of r.sensors)if(!options.has(sensorKey(s)))options.set(sensorKey(s),{...s,source:'Utilgjengelig enhet',title:s.cap,zone:'',value:'—'});
-    editing={n,r,chosen,options};
+    const selected=r.zoneId||(point&&zones.length?'':manual);
+    const missing=r.zoneId&&!zoneName(r.zoneId);
+    editing={n,r,chosen,options,zoneId:r.zoneId,primary:r.primary};
     settings.hidden=true;
+    const picker='<label class="field">Sone eller rom i Homey<select name="roomZone">'+
+      (!selected?'<option value="" selected disabled>Velg sone eller rom</option>':'')+
+      (missing?option(r.zoneId,r.name+' · Lagret sone',true):'')+
+      zones.map(z=>option(z.id,z.label,z.id===selected)).join('')+
+      option(manual,'Velg målinger manuelt',selected===manual)+'</select></label>';
+    const warning=catalog.noZones?'Kunne ikke hente sonene. Sjekk «Vis soner» i Homey.':
+      missing?'Den lagrede sonen finnes ikke i listen. Velg en annen hvis den er slettet.':
+      !zones.length?'Fant ingen soner. Du kan velge målinger manuelt.':'';
     root.innerHTML='<div class="roomHeading">'+btn('back','Tilbake til '+floor().name,'text','back')+'</div>'+
-      nameField('roomName','Navn på rommet',r.name,'For eksempel Stue')+
-      '<div id="primaryReading"></div><h3>Sensorer fra Homey</h3>'+
+      picker+(warning?'<p class="hint zoneWarning">'+esc(warning)+'</p>':'')+
+      '<p class="hint" id="linkHelp">Velg rommet for å hente alle lys og sensorer i sonen automatisk.</p>'+
+      '<div id="roomSettings">'+nameField('roomName','Navn på kartet',r.name,'For eksempel Stue')+
+      '<div id="primaryReading"></div><div id="zonePreview"></div>'+
+      '<div id="manualSensors"><h3>Sensorer fra Homey</h3>'+
       '<p class="hint">Velg målingene du vil se i rommet. Første valg vises på kartet.</p>'+
       '<label class="search">'+icon('search',19)+'<input type="search" name="sensorSearch" placeholder="Søk etter rom, enhet eller måling" aria-label="Søk i sensorer"></label>'+
-      '<div id="sensorOptions"></div>'+
+      '<div id="sensorOptions"></div></div></div>'+
       (!point?'<div class="floorTools">'+btn('move','Flytt markør','text','edit')+btn('removeRoom','Slett rom','text removePlan','bin')+'</div>':'')+
       '<div class="planConfirm"></div><div class="stickyActions">'+btn('done','Ferdig med rom','primary','check')+'</div>';
-    updatePrimary();renderSensors();
+    renderLink(selected);
     form.closest('dialog').scrollTop=0;
-    if(point)el('[name=roomName]').focus({preventScroll:true});
+  }
+  function renderLink(choice){
+    const id=choice===manual?'':choice;
+    const field=el('[name=roomName]'),previous=editing.zoneId;
+    if(id!==previous&&id&&(!field.value.trim()||field.value===zoneName(previous)))field.value=zoneName(id);
+    editing.zoneId=id;
+    if(id!==previous)editing.primary=editing.r.zoneId===id?editing.r.primary:undefined;
+    el('#roomSettings').hidden=!choice;
+    el('#linkHelp').hidden=!!choice;
+    el('[data-plan=done]').disabled=!choice;
+    el('#manualSensors').hidden=!!id;
+    el('#zonePreview').replaceChildren();
+    el('#primaryReading').replaceChildren();
+    if(!choice)return;
+    if(!id){updatePrimary();renderSensors();return}
+    const group=roomContent({zoneId:id},catalog);
+    const {lights,values}=group;
+    const row=(glyph,title,info,value)=>'<div class="zoneDevice">'+icon(glyph,18)+'<span>'+esc(title)+
+      (info?'<small>'+esc(info)+'</small>':'')+'</span><b>'+esc(value)+'</b></div>';
+    el('#zonePreview').innerHTML=(!values.length&&!lights.length?
+      '<p class="hint">Ingen lys eller målinger i sonen ennå. Nye enheter vises automatisk.</p>':
+      '<details class="zoneDevices"><summary>'+icon('link',18)+summary(group)+icon('down',16)+'</summary><div>'+
+      lights.map(t=>row('bulb',t.name,'',t.on===null?'—':t.on?'På':'Av')).join('')+
+      values.map(s=>row('thermo',s.title,s.source,s.value)).join('')+'</div></details>'+
+      '<p class="hint">Lys og sensorer oppdateres automatisk når du endrer sonen i Homey.</p>');
+    if(values.length||editing.primary){
+      const missing=editing.primary&&!values.some(s=>sensorKey(s)===editing.primary);
+      const auto=values.length?'Automatisk · '+values[0].title:'Automatisk';
+      el('#primaryReading').innerHTML='<label class="field">Vis på kartet<select name="primaryReading">'+
+        option('',auto,!editing.primary)+(missing?option(editing.primary,'Lagret måling · ikke tilgjengelig',true):'')+
+        values.map(s=>option(sensorKey(s),s.title+' · '+s.source,sensorKey(s)===editing.primary)).join('')+'</select></label>';
+    }
   }
   function updatePrimary(){
     const {chosen,options}=editing;
@@ -86,13 +135,16 @@ export function mountEditor(form,block,sensors,demo,error){
     }).join('')+'</div>':'<p class="hint">'+(query?'Ingen treff.':'Fant ingen målinger. Du kan fortsatt plassere rom på tegningen.')+'</p>';
   }
   function done(){
-    const {n,r,chosen,options}=editing;
-    const name=el('[name=roomName]').value.trim();
+    const {n,r,chosen,options,zoneId,primary}=editing;
+    if(!el('[name=roomZone]').value)return error('Velg en sone eller velg målinger manuelt.');
+    const name=el('[name=roomName]').value.trim()||zoneName(zoneId);
     if(!name){error('Gi rommet et navn.');return}
-    if(chosen.size>30){error('Velg inntil 30 målinger per rom.');return}
-    floor().rooms[n]={...r,name,sensors:Array.from(chosen,id=>{
+    if(!zoneId&&chosen.size>30){error('Velg inntil 30 målinger per rom.');return}
+    // Retain the prior manual selection when switching a marker to live mode.
+    const manualSensors=zoneId?r.sensors:Array.from(chosen,id=>{
       const {device,cap}=options.get(id);return {device,cap};
-    })};
+    });
+    floor().rooms[n]={x:r.x,y:r.y,name,sensors:manualSensors,...(zoneId?{zoneId,...(primary?{primary}:{})}:{})};
     moving=null;showFloor(true);
   }
   function confirm(key,question,label){
@@ -108,20 +160,23 @@ export function mountEditor(form,block,sensors,demo,error){
       floor().name=e.target.value;
       el('[name=floor]').options[index].textContent=floor().name||'Uten navn';
     }
-    if(e.target.name==='sensorSearch'||e.target.name==='roomName')renderSensors();
+    if(!editing?.zoneId&&(e.target.name==='sensorSearch'||e.target.name==='roomName'))renderSensors();
   });
   root.addEventListener('change',async e=>{
     if(loading||!form.isConnected)return;
     const target=e.target;
     message();
     if(target.name==='floor')return setFloor(Number(target.value));
+    if(target.name==='roomZone')return renderLink(target.value);
     if(target.dataset.sensor){
       const k=target.dataset.sensor;
       if(target.checked)editing.chosen.add(k);else editing.chosen.delete(k);
       return updatePrimary();
     }
     if(target.name==='primaryReading'){
-      editing.chosen=new Set([target.value,...editing.chosen]);return;
+      if(editing.zoneId)editing.primary=target.value;
+      else editing.chosen=new Set([target.value,...editing.chosen]);
+      return;
     }
     if(target.name!=='plan'||!target.files?.length)return;
     const button=el('.uploadPlan span'),old=button.textContent;
@@ -185,6 +240,6 @@ export function mountEditor(form,block,sensors,demo,error){
     const used=floors.length===1&&!floors[0].plan?[]:floors;
     const missing=used.findIndex(f=>!f.name.trim()||!f.plan);
     if(missing>=0){setFloor(missing);throw new Error('Gi hver etasje et navn og last opp en plantegning.')}
-    return liveHouse({...block,name,size:data.get('size'),floors:cleanFloors(used)},sensors);
+    return liveHouse({...block,name,size:data.get('size'),floors:cleanFloors(used)},catalog);
   }};
 }

@@ -785,3 +785,46 @@ dialog:has(.enlarged){width:min(1060px,100vw);max-height:96dvh;--pad:14px}
 @media(orientation:landscape) and (max-height:550px){
   .enlarged .planStage{height:64dvh}
 }
+
+/* Zone selection and the devices in the selected room. */
+#floorEditor select{max-width:100%;text-overflow:ellipsis}
+#floorEditor .zoneWarning{color:#ffd19b!important}
+#zonePreview .hint{margin:9px 0 4px;line-height:1.38}
+.zoneDevices{background:#8ec3ff0e;border:1px solid #8ec3ff33;border-radius:14px;overflow:hidden}
+.zoneDevices summary,.zoneDevice,.lampCount,.roomLight{display:flex;align-items:center;gap:9px}
+.zoneDevices summary{padding:11px 13px;color:#b6daff;list-style:none}
+.zoneDevices summary::-webkit-details-marker{display:none}
+.zoneDevices summary svg:last-child{margin-left:auto}
+.zoneDevices[open] summary svg:last-child{transform:rotate(180deg)}
+.zoneDevices>div{max-height:28dvh;overflow:auto;overscroll-behavior:contain}
+.zoneDevice{border-top:1px solid var(--line);padding:8px 13px;font-size:.91rem}
+.zoneDevice svg{color:#9ccaff}
+.zoneDevice span,.roomLight span{flex:1;min-width:0;overflow-wrap:anywhere}
+.zoneDevice small{display:block;color:#b7c6da;font-size:.8rem}
+.zoneDevice b{font-weight:500;max-width:42%;overflow-wrap:anywhere;text-align:right}
+.roomPin strong svg{display:inline-block;vertical-align:-2px;margin-right:2px;color:var(--yellow);fill:#ffc36266}
+.roomPin[aria-pressed=true] strong svg{color:#58350f;fill:#ffbc40}
+.lampCount{gap:5px;font-size:.82rem;line-height:1.15;margin-block:5px}
+.roomStats:has(.lampCount) .roomValues{flex-basis:100%}
+.roomStats .roomValues:has(.measurement:nth-child(4)){width:100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(117px,100%),1fr))}
+.roomStats .roomLights{width:100%;display:grid;gap:7px;grid-template-columns:repeat(auto-fit,minmax(min(139px,100%),1fr));margin:8px 0 3px}
+.roomLight{min-width:0;padding:8px 10px;gap:7px;text-align:left;border:1px solid var(--line);border-radius:13px;background:#cedeff0b;color:#e1ecfc;line-height:1.24;font-size:.9rem}
+.roomLight[aria-pressed=true]{background:#ffcb6715;border-color:#ffc67544}
+.roomLight[aria-pressed=true] :is(svg,small){color:var(--yellow)}
+.roomLight[aria-pressed=true] svg{fill:#ffc96638}
+.roomLight small{max-width:46%;overflow-wrap:anywhere;font-size:.79rem}
+.roomLight:disabled{opacity:.72}
+.roomLight.unknownLight{display:grid;grid-template-columns:auto minmax(0,1fr);gap:1px 7px}
+.unknownLight svg{grid-row:1/3}
+.unknownLight small{grid-column:2;max-width:none}
+.roomMore{width:100%;min-height:44px;font-size:.86rem;color:#add3ff}
+@media(max-width:480px){
+  .roomStats .roomLights{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .roomLight{padding:8px;gap:6px}
+  .roomLight:only-child{grid-column:1/-1}
+  .roomLight:disabled small{font-size:.75rem}
+  .roomStats .roomValues:has(.measurement:nth-child(4)){grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:360px){
+  .roomStats .roomLights{grid-template-columns:1fr}
+}

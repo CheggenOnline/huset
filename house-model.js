@@ -1,5 +1,5 @@
-// Only the simplified plan, marker positions and sensor references are shared.
-// Live values are always looked up on the receiving phone.
+// A marker stores a Homey zone ID or a manual list. Device membership and
+// values are resolved locally from each new Homey snapshot on both phones.
 const deviceId=/^[a-zA-Z0-9_-]{1,100}$/;
 const capabilityId=/^(?:measure_|meter_|alarm_)[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,109}$/;
 const known={
@@ -14,12 +14,18 @@ const known={
 const numberFormat=new Intl.NumberFormat('nb-NO',{maximumFractionDigits:2});
 const text=v=>String((typeof v==='string'?v:v?.no||v?.nb||v?.en)||'').trim().slice(0,65);
 export const sensorKey=s=>s.device+':'+s.cap;
-export function readings(raw,zones){
+const validId=id=>typeof id==='string'&&deviceId.test(id);
+const byName=new Intl.Collator('nb',{numeric:true,sensitivity:'base'}).compare;
+const customId=/^[a-zA-Z][a-zA-Z0-9_.-]{0,119}$/;
+function readings(raw,zones){
   const result=new Map();
   for(const d of Object.values(raw||{})){
     if(typeof d?.id!=='string'||!deviceId.test(d.id))continue;
     for(const [cap,c] of Object.entries(d.capabilitiesObj||{})){
-      if(!capabilityId.test(cap)||!c||c.getable===false)continue;
+      if(!c||c.getable===false)continue;
+      const custom=d.class==='sensor'&&c.setable===false&&c.getable===true&&customId.test(cap)&&
+        ['number','boolean'].includes(c.type)&&!/^button|^onoff|^target_/.test(cap);
+      if(!capabilityId.test(cap)&&!custom)continue;
       if(c.type&&!['number','boolean'].includes(c.type))continue;
       if(c.value!=null&&!Number.isFinite(c.value)&&typeof c.value!=='boolean')continue;
       const [base,...suffix]=cap.split('.'),meta=known[base];
@@ -29,22 +35,86 @@ export function readings(raw,zones){
       const value=missing?'—':typeof c.value==='boolean'?
         (text(c.value?c.titleTrue:c.titleFalse)||meta?.[c.value?2:3]||(c.value?'Ja':'Nei')):
         numberFormat.format(c.value)+(unit?' '+unit:'');
-      const item={device:d.id,cap,title,source:text(d.name)||'Sensor',zone:text(zones?.[d.zone]?.name||d.zoneName),value,missing};
+      const item={device:d.id,cap,title,source:text(d.name)||'Sensor',zoneId:d.zone,zone:zones.get(d.zone)?.name||text(d.zoneName),value,missing};
       result.set(sensorKey(item),item);
     }
   }
   return result;
 }
-export function demoReadings(){
-  function device(id,name,zoneName,temp,rh,extra={}){
-    return {id,name,zoneName,capabilitiesObj:{measure_temperature:{value:temp},measure_humidity:{value:rh},...extra}};
+function zoneList(raw){
+  const result=new Map();
+  for(const [key,zone] of Object.entries(raw||{})){
+    const id=zone?.id??key,name=text(zone?.name);
+    if(!validId(id)||!name)continue;
+    result.set(id,{id,name,parent:zone.parent??zone.parentId});
   }
-  return readings([
-    device('living','Inneklima','Stue',21.5,42,{measure_co2:{value:610}}),
-    device('kitchen','Multisensor','Kjøkken',22.3,46,{measure_power:{value:348}}),
-    device('bed','Inneklima','Soverom',18.6,38,{alarm_contact:{value:false}}),
-    device('bath','Multisensor','Bad',24,58,{alarm_motion:{value:true}})
-  ]);
+  // A room name can occur on multiple floors. Only the ID is used for matching.
+  for(const zone of result.values()){
+    const seen=new Set([zone.id]),path=[zone.name];
+    let parent=result.get(zone.parent);
+    while(parent&&!seen.has(parent.id)){
+      path.unshift(parent.name);seen.add(parent.id);parent=result.get(parent.parent);
+    }
+    zone.path=path.join(' › ');
+    zone.label=path.length>2?path.slice(1).join(' › '):zone.path;
+  }
+  return result;
+}
+const priority=['measure_temperature','measure_humidity','measure_co2','alarm_motion','alarm_contact','measure_luminance'];
+function rank(s){
+  const n=priority.indexOf(s.cap.split('.')[0]);
+  return (s.missing?20:0)+(n<0?priority.length:n);
+}
+function lightFor(d){
+  const caps=d.capabilitiesObj||{},power=caps.onoff,dim=caps.dim;
+  const type=d.virtualClass||d.class;
+  if(type!=='light'||['lock','garagedoor','gate','alarm'].includes(d.class))return;
+  const available=d.available!==false&&d.ready!==false;
+  const level=available&&dim?.getable!==false&&Number.isFinite(dim?.value)?Math.round(Math.min(1,Math.max(0,dim.value))*100):null;
+  const known=available&&power?.getable!==false&&typeof power?.value==='boolean';
+  return {id:'d_'+d.id,kind:'switch',name:text(d.name)||'Lys',zoneId:d.zone,available,
+    on:known?power.value:level!==null?level>0:null,level,writable:known&&power.setable!==false};
+}
+export function houseCatalog(raw,zones){
+  const names=zoneList(zones),sensors=readings(raw,names),byZone=new Map();
+  function group(id){
+    if(!byZone.has(id))byZone.set(id,{values:[],lights:[]});
+    return byZone.get(id);
+  }
+  for(const s of sensors.values())if(validId(s.zoneId))group(s.zoneId).values.push(s);
+  const seen=new Set();
+  for(const d of Object.values(raw||{})){
+    if(!validId(d?.id)||!validId(d.zone)||seen.has(d.id))continue;
+    const light=lightFor(d);
+    if(light){group(d.zone).lights.push(light);seen.add(d.id)}
+  }
+  for(const {values,lights} of byZone.values()){
+    values.sort((a,b)=>rank(a)-rank(b)||byName(a.title,b.title)||byName(a.source,b.source)||byName(sensorKey(a),sensorKey(b)));
+    lights.sort((a,b)=>byName(a.name,b.name)||byName(a.id,b.id));
+  }
+  return {sensors,byZone,zones:[...names.values()].sort((a,b)=>byName(a.path,b.path)),noZones:zones===null};
+}
+export function demoCatalog(lights){
+  const zones={home:{name:'Hjem'},living:{name:'Stue',parent:'home'},kitchen:{name:'Kjøkken',parent:'home'},
+    bed:{name:'Soverom',parent:'home'},bath:{name:'Bad',parent:'home'},outside:{name:'Ute',parent:'home'}};
+  function device(id,name,temp,rh,extra={}){
+    return {id,name,zone:id,capabilitiesObj:{measure_temperature:{value:temp},measure_humidity:{value:rh},...extra}};
+  }
+  const catalog=houseCatalog([
+    device('living','Inneklima',21.5,42,{measure_co2:{value:610}}),
+    device('kitchen','Multisensor',22.3,46,{measure_power:{value:348}}),
+    device('bed','Inneklima',18.6,38,{alarm_contact:{value:false}}),
+    device('bath','Multisensor',24,58,{alarm_motion:{value:true}})
+  ],zones);
+  for(const t of lights){
+    const zone=catalog.zones.find(z=>z.name===t.room);
+    if(!zone)continue;
+    if(!catalog.byZone.has(zone.id))catalog.byZone.set(zone.id,{values:[],lights:[]});
+    const group=catalog.byZone.get(zone.id);
+    if(!group.lights.some(l=>l.id===t.id))group.lights.push({id:t.id,name:t.name,kind:'switch',zoneId:zone.id,
+      on:t.on,level:t.dim!=null?Math.round(t.dim*100):null,available:true,writable:true});
+  }
+  return catalog;
 }
 
 // Alternate runs of 0/1 in the difference between consecutive scanlines.
@@ -99,20 +169,32 @@ export function cleanFloors(floors){
     const rooms=f.rooms.map(r=>{
       valid(validName(r?.name)&&coordinate(r.x)&&coordinate(r.y)&&Array.isArray(r.sensors)&&r.sensors.length<=30);
       const sensors=r.sensors.map(s=>{
-        valid(typeof s?.device==='string'&&deviceId.test(s.device)&&typeof s.cap==='string'&&capabilityId.test(s.cap));
+        valid(validId(s?.device)&&typeof s.cap==='string'&&(capabilityId.test(s.cap)||customId.test(s.cap)));
         return {device:s.device,cap:s.cap};
       });
       valid(new Set(sensors.map(sensorKey)).size===sensors.length);
-      return {name:r.name.trim(),x:r.x,y:r.y,sensors};
+      const room={name:r.name.trim(),x:r.x,y:r.y,sensors};
+      if(r.zoneId!==undefined){
+        valid(validId(r.zoneId));
+        room.zoneId=r.zoneId;
+        if(r.primary!==undefined){
+          valid(typeof r.primary==='string'&&/^[a-zA-Z0-9_-]{1,100}:[a-zA-Z][a-zA-Z0-9_.-]{0,119}$/.test(r.primary));
+          room.primary=r.primary;
+        }
+      }
+      return room;
     });
     return {name:f.name.trim(),plan:{w,h,ink},rooms};
   });
 }
-export function liveHouse(block,available){
-  const live={};
-  for(const f of block.floors)for(const r of f.rooms)for(const sensor of r.sensors){
-    const k=sensorKey(sensor);
-    if(available.has(k))live[k]=available.get(k);
-  }
-  return {...block,live};
+export function roomContent(room,catalog){
+  if(!room.zoneId)return {lights:[],values:room.sensors.map(s=>catalog.sensors.get(sensorKey(s))||{...s,missing:true,value:'—'})};
+  const group=catalog.byZone.get(room.zoneId);
+  if(!group)return {values:[],lights:[]};
+  const {values,lights}=group;
+  const first=room.primary&&values.find(s=>sensorKey(s)===room.primary);
+  return {values:first?[first,...values.filter(s=>s!==first)]:values,lights};
+}
+export function liveHouse(block,catalog){
+  return {...block,floors:block.floors.map(f=>({...f,rooms:f.rooms.map(r=>({...r,...roomContent(r,catalog)}))}))};
 }

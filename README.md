@@ -44,13 +44,19 @@ Velg **Flisstørrelse** når du lager eller redigerer en seksjon. **Kompakt**, *
 
 1. Velg **Innstillinger → Rediger oppsett → Legg til seksjon → Oversikt hus**. Gi seksjonen et navn og trykk **Legg til seksjon**.
 2. Trykk **Rediger** på den nye blokken. Gi etasjen et navn og velg **Last opp plantegning**. Bruk helst en rett tegning med mørke vegger på hvit bakgrunn, i PNG eller JPEG. Et skjermbilde av én etasje fungerer hvis tegningen ligger i en PDF. I demoen kan du også velge **Prøv eksempel med fire rom**.
-3. Trykk på tegningen der et rom skal markeres. Skriv navnet, velg målinger fra Homey og trykk **Ferdig med rom**. Når du har valgt flere målinger, velger du den viktigste under **Vis på kartet**. Trykk på en eksisterende markør for å endre navnet, velge andre sensorer eller flytte markøren.
+3. Trykk på tegningen eller en eksisterende markør. Velg **Sone eller rom i Homey**. Du kan endre navnet på kartet og velge hvilken måling som skal vises på markøren. Trykk på antallet målinger og lys for å se hvilke enheter som følger med. Velg **Ferdig med rom**.
 4. Gjenta med **Legg til etasje** for flere etasjer. Avslutt med **Lagre husoversikt**. Å bytte tegning beholder markørenes relative plassering. Sjekk dem før lagring.
-5. Velg etasje øverst på flisen. Dra sidelengs for å rotere i 3D. Trykk på et rom eller velg det fra listen under tegningen for å se målingene. Forstørr med knappen oppe til høyre for å se sensornavn, justere vinkelen eller zoome. Når kartet er zoomet inn, flytter du det ved å dra og roterer med pilene.
+5. Velg etasje øverst på flisen. Dra sidelengs for å rotere i 3D. Trykk på et rom eller velg det fra listen under tegningen. Under kartet kan du lese av sensorene og trykke på et lys for å slå det av eller på. Forstørr med knappen oppe til høyre for å se alt, justere vinkelen eller zoome. Når kartet er zoomet inn, flytter du det ved å dra og roterer med pilene.
+
+Huset bruker sone-ID-en og tar med enheter som ligger direkte i den valgte sonen. Underliggende rom velges separat. Begge telefonene følger endringer ved neste statusoppdatering, også når en sone har fått nytt navn. Navnet på kartet kan du velge selv. Du kan koble til et tomt rom før du setter inn enhetene.
+
+Huset viser målinger, målerstander og alarmer med tall eller ja/nei-verdier. Automatisk visning prioriterer temperatur når den er tilgjengelig. Lys omfatter enheter Homey har registrert som lys, også stikkontakter satt opp som lys. Bare lys med en tilgjengelig av/på-bryter kan styres. Hvis et lys krever bekreftelse på en enhetsflis, gjelder det også på kartet.
+
+Tidligere markører beholder målingene sine til du velger en sone. Du kan gå tilbake til **Velg målinger manuelt** for å bruke de tidligere valgene igjen.
 
 Telefonen lager en forenklet strektegning og gir lange vannrette og loddrette streker høyde. Det gir en omtrentlig visning, særlig ved skrå vegger, møbler eller tekst. **2D** viser strektegningen sett ovenfra. Verdier hentes fra de valgte enhetene sammen med vanlig status. En strek i feltet betyr at målingen mangler.
 
-Fjern adresse og annen privat tekst før opplasting. Huset behandler bildet i nettleseren. En forenklet tegning, etasje- og romnavn, markører og sensorreferanser lagres i den delte Homey-variabelen. Alle med lesetilgang til den variabelen kan hente dette. Originalfilen, bildeinformasjon og måleverdier sendes ikke til GitHub eller lagres i variabelen. I demomodus lagres oppsettet bare lokalt. Hvis oppsettet blir for stort, beskjær tegningene eller bruk tegninger med færre detaljer.
+Fjern adresse og annen privat tekst før opplasting. Huset behandler bildet i nettleseren. En forenklet tegning, etasje- og romnavn, markører, sone-ID-er og valgte sensorreferanser lagres i den delte Homey-variabelen. Alle med lesetilgang til den variabelen kan hente dette. Originalfilen, bildeinformasjon og måleverdier sendes ikke til GitHub eller lagres i variabelen. I demomodus lagres oppsettet bare lokalt. Hvis oppsettet blir for stort, beskjær tegningene eller bruk tegninger med færre detaljer.
 
 ### Ved oppdatering
 

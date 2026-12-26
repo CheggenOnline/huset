@@ -1,6 +1,6 @@
 import {discover,isSonos,playSelection,prepareGroup,groupVolumeCommand} from './sonos.js?v=10';
 
-import {cleanFloors,readings,liveHouse} from './house-model.js?v=9';
+import {cleanFloors,houseCatalog,liveHouse} from './house-model.js?v=11';
 
 // Only the panel definition is shared. Live values and keys are never written to the variable.
 export const variableName = 'Huset_Dashboard_v1';
@@ -220,10 +220,10 @@ export function sizeFor(b,style){
   if(Object.hasOwn(tileSizes,b.size))return b.size;
   return b.type==='devices'&&style?.compact?'compact':'standard';
 }
-export async function sensorCatalog(c){
-  check(c.owner,'Bare administrator kan velge sensorer.');
+export async function floorCatalog(c){
+  check(c.owner,'Bare administrator kan koble rom til Homey.');
   const [raw,zones]=await Promise.all([request(c,'devices/device'),request(c,'zones/zone').catch(()=>null)]);
-  return readings(raw,zones);
+  return houseCatalog(raw,zones);
 }
 export const itemType=t=>t.kind==='mood'?'moods':shortcut(t)?'flows':'devices';
 
@@ -257,7 +257,7 @@ export function validBlockId(id,type){
 }
 export function layout(input){
   const invalid='Variabelen '+variableName+' har ukjent innhold. Den blir ikke overskrevet.';
-  check([1,2,3].includes(input?.schema)&&Number.isSafeInteger(input.rev)&&input.rev>0,invalid);
+  check([1,2,3,4].includes(input?.schema)&&Number.isSafeInteger(input.rev)&&input.rev>0,invalid);
   if(input.schema===1){
     check(Array.isArray(input.tiles)&&input.tiles.length<=150&&input.tiles.every(t=>t&&t.kind!=='mood')&&
       Array.isArray(input.moods??[])&&input.blocks===undefined,invalid);
@@ -309,6 +309,7 @@ function parse(v){
 function serialize(board){
   // Preserve the old wire format while the four original slots are enough.
   // A custom layout uses a newer schema, so older clients cannot erase it.
+  if(board.blocks.some(b=>b.floors?.some(f=>f.rooms.some(r=>r.zoneId))))return JSON.stringify({...board,schema:4});
   if(board.blocks.some(b=>b.size||b.type==='house'))return JSON.stringify({...board,schema:3});
   if(board.blocks.length!==sectionIds.length||board.blocks.some(b=>b.id!==b.type||
     b.name!==(b.music?.name||sectionNames[b.type])))return JSON.stringify(board);
@@ -351,10 +352,10 @@ async function readLayout(c){
 }
 function mergeLive(board,raw,c){
   const live=new Map(devices(raw).map(d=>[d.id,d]));
-  const sensors=board.blocks.some(b=>b.type==='house')?readings(raw):null;
+  const catalog=board.blocks.some(b=>b.floors?.length)?houseCatalog(raw):null;
 
   return {...board,blocks:board.blocks.map(b=>{
-    if(b.type==='house')return liveHouse(b,sensors);
+    if(b.floors?.length)return liveHouse(b,catalog);
     if(b.type==='music')return {...b,media:playback(raw,b.music,c,b.id)};
     if(b.type!=='devices')return b;
     return {...b,items:b.items.map(t=>{
