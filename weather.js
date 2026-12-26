@@ -1,5 +1,5 @@
 import {icon} from './icons.js';
-import {getWeather} from './homey.js?v=5';
+import {getWeather} from './homey.js?v=7';
 
 const hour=3600000;
 const clock=new Intl.DateTimeFormat('nb-NO',{timeZone:'Europe/Oslo',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
@@ -59,6 +59,11 @@ const demo=()=>forecast(['partly-cloudy','cloudy','cloudy','snow','snow','snow',
   .map((state,i)=>({state,temperature:[-2,-2,-3,-3,-3,-2,-2,-1,-1,0,0,-1][i]})));
 let state=null;
 export function updateWeather(profile,force=false){
+  if(document.querySelector('.greeting').hidden){
+    state=null;
+    document.getElementById('summary').replaceChildren();
+    return;
+  }
   if(!profile){state={rows:demo(),demo:true};paint();return}
   if(state?.profile===profile&&(state.loading||(!force&&Date.now()<state.next))){paint();return}
   const task=state={profile,loading:true,rows:[],next:Date.now()+15*60000};

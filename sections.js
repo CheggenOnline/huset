@@ -1,5 +1,5 @@
 import {icon} from './icons.js';
-import {appearance,sectionOrder,shortcut,moodTones} from './homey.js?v=5';
+import {appearance,sectionOrder,shortcut,moodTones} from './homey.js?v=7';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 export const names={devices:'Enheter',flows:'Flows',music:'Musikk',moods:'Moods'};
@@ -28,7 +28,7 @@ export function tonePicker(current){
     '<label title="'+label+'"><input type="radio" name="tone" value="'+tone+'" '+(current===tone?'checked':'')+' aria-label="'+label+'"><span>'+moodDot(tone)+'</span></label>').join('')+'</div></fieldset>';
 }
 export function appearanceForm(board){
-  const {compact,headings}=appearance(board.appearance);
+  const {compact,headings,welcome}=appearance(board.appearance);
   const choice=(value,label,active,visual)=>'<label class="styleOption">'+
     '<input type="radio" name="style" value="'+value+'" '+(active?'checked':'')+'>'+
     '<span class="stylePreview" aria-hidden="true">'+visual+'</span>'+
@@ -37,8 +37,10 @@ export function appearanceForm(board){
   return '<form id="appearanceForm"><fieldset><legend>Enhetsfliser</legend><div class="styleOptions">'+
     choice('standard','Standard',!compact,'<span class="classicSample">'+lamp+'<i></i><strong>Taklys</strong><small>Stue · 75 %</small></span>')+
     choice('compact','Kompakt',compact,'<span class="compactSample">'+lamp+'<strong>Taklys</strong></span><span class="compactSample dimSample"><b>'+icon('bulb',20)+'</b><strong>Benkelys</strong></span>')+
-    '</div></fieldset><label class="headingOption menugroup"><span>Vis overskrifter<small>Navn på seksjonene i dashboardet</small></span>'+
+    '</div></fieldset><div class="menugroup"><label class="headingOption"><span>Vis overskrifter<small>Navn på seksjonene i dashboardet</small></span>'+
     '<input type="checkbox" role="switch" aria-label="Vis overskrifter" name="headings" '+(headings?'checked':'')+'></label>'+
+    '<label class="headingOption"><span>Vis velkomstseksjon<small>Hilsen, værvarsel og dato</small></span>'+
+    '<input type="checkbox" role="switch" aria-label="Vis velkomstseksjon" name="welcome" '+(welcome?'checked':'')+'></label></div>'+
     '<p class="hint">Utseendet gjelder begge telefonene.</p><button type="submit" class="primary">Lagre utseende</button></form>';
 }
 function itemSymbol(t){

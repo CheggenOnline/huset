@@ -38,6 +38,7 @@ background-repeat:no-repeat;background-size:cover;background-position:center,cen
 .connectLabel{display:flex;align-items:center;gap:12px;color:#c7deff}
 .connectLabel:before{content:'';width:1px;height:15px;background:#ffffff33;margin:0 0 0 3px}
 .greeting{margin:60px 0 58px;text-shadow:0 3px 16px #0005}
+.greeting[hidden]+#banner{padding-top:clamp(18px,4vw,32px)}
 #date{font-weight:480;letter-spacing:.002em;color:#d0dced;font-size:1rem;margin:0 0 7px}
 h1{font-size:clamp(2.25rem,3.7vw,3.45rem);font-weight:650;letter-spacing:-.046em;text-wrap:balance;line-height:1.12;overflow-wrap:anywhere;max-width:85%}
 .summary{margin-top:19px;gap:16px;color:#eef4ff;font-size:1rem;flex-wrap:wrap;row-gap:6px;font-weight:480;letter-spacing:-.01em}
@@ -324,8 +325,23 @@ legend{padding:0 0 7px}
   .speakerName{font-size:.92rem}
 }
 .volume{gap:2px}
-.volume output{font-variant-numeric:tabular-nums;text-align:center;min-width:45px;font-size:.88rem;color:#dee8fc}
 .volume button{width:46px;border-radius:14px;color:#f4f8ff}
+.volume .volumeOpen{position:relative;font-variant-numeric:tabular-nums;width:58px;font-size:.9rem;color:#b6d9ff;white-space:nowrap}
+.volumeOpen::before{content:'';position:absolute;inset:6px 0;background:#8ec3ff13;border-radius:12px;pointer-events:none}
+.volumeEditor{padding:5px 0 2px}
+.volumeInfo,.volumeTrack{display:flex;align-items:center;gap:12px}
+.volumeInfo{color:#d7e4f6;line-height:1.35}
+.volumeInfo svg,.volumeInfo output{color:#a6ceff}
+#volumeRooms{overflow-wrap:anywhere;max-height:24dvh;overflow:auto}
+.volumeInfo output{margin-left:auto;font-size:1.45rem;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+.volumeTrack{margin-top:12px;color:#b7cde6;gap:10px}
+#volumeLevel{appearance:none;-webkit-appearance:none;touch-action:none;flex:1;min-width:0;cursor:pointer;height:48px;margin:0;padding:0;background:transparent;border:0}
+#volumeLevel:disabled{opacity:.45;cursor:default}
+#volumeLevel::-webkit-slider-runnable-track{border-radius:8px;height:7px;background:linear-gradient(to right,#8ec3ff var(--level),#43536a var(--level))}
+#volumeLevel::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:27px;height:27px;margin-top:-10px;border-radius:50%;background:white;box-shadow:0 2px 6px #0006}
+#volumeLevel::-moz-range-track{height:7px;border-radius:8px;background:#43536a}
+#volumeLevel::-moz-range-progress{height:7px;border-radius:8px;background:#8ec3ff}
+#volumeLevel::-moz-range-thumb{width:27px;height:27px;border:0;border-radius:50%;background:white;box-shadow:0 2px 6px #0006}
 .volSep{background:#e7edff24;width:1px;height:19px}
 .playlistRows .menu{padding:12px 14px}
 .miniCover{display:grid;place-items:center;flex:none;border-radius:10px;width:41px;height:41px;background:linear-gradient(135deg,#ffb568,#9a3355 86%)}
@@ -364,7 +380,7 @@ legend{padding:0 0 7px}
  .musicMenus{gap:6px}
  .musicMenus button{gap:5px;padding:0 3px}
  .volume{gap:0}
- .volume output{min-width:37px;font-size:.78rem}
+ .volume .volumeOpen{width:51px;font-size:.82rem}
 }
 @media(min-width:620px){
  .playerFace{padding:15px 24px 15px 15px}
@@ -578,6 +594,7 @@ legend{padding:0 0 7px}
 .classicSample i{position:absolute;right:10px;top:14px;width:34px;height:20px;border-radius:12px;background:#5298fa}
 .classicSample i:after{content:"";background:white;width:16px;height:16px;border-radius:50%;position:absolute;top:2px;right:2px}
 .headingOption{cursor:pointer;gap:14px;padding:14px 15px;line-height:1.3;font-weight:570}
+.headingOption+.headingOption{border-top:1px solid var(--line)}
 .headingOption small{display:block;margin-top:3px;line-height:1.3}
 .headingOption input[type=checkbox]{appearance:none;-webkit-appearance:none;border-radius:26px;width:48px;height:29px;padding:3px;background:#465368;cursor:pointer}
 .headingOption input:after{content:"";display:block;background:white;border-radius:50%;width:23px;height:23px;box-shadow:0 1px 3px #0003}

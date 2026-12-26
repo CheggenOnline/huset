@@ -1,4 +1,4 @@
-import {discover,isSonos,playSelection,prepareGroup} from './sonos.js?v=5';
+import {discover,isSonos,playSelection,prepareGroup,groupVolumeCommand} from './sonos.js?v=7';
 
 // Only the panel definition is shared. Live values and keys are never written to the variable.
 export const variableName = 'Huset_Dashboard_v1';
@@ -12,7 +12,7 @@ export function sectionOrder(input){
   return [...new Set([...sections,...sectionIds])];
 }
 export function appearance(input){
-  return {compact:input?.compact===true,headings:input?.headings!==false};
+  return {compact:input?.compact===true,headings:input?.headings!==false,welcome:input?.welcome!==false};
 }
 export const scenes = ['sunrise','home','away','movie','moon','sun','play','bulb','coffee','speaker','tv','power'];
 export const deviceIcons = Object.keys(symbolNames).slice(0,13);
@@ -65,6 +65,11 @@ async function request(c,path,method='GET',body,image=false,group=false){
     check(!id||!received||received===id,'Homey-ID stemmer ikke med svaret.');
     if(res.status===401)throw new Error('Homey avviste nøkkelen. Sjekk at den hører til denne Homey-en og fortsatt er aktiv.');
     if(!res.ok&&path.startsWith('flow/flowcardaction')){
+      if(group==='volume'){
+        if(!write&&[403,404].includes(res.status))return {};
+        if(res.status===403)throw new Error('Homey avviste gruppevolumet. Sjekk tilgangen til Flows på denne telefonen.');
+        throw new Error('Kunne ikke stille inn gruppevolumet i Homey ('+res.status+').');
+      }
       if(group&&res.status===403)throw new Error(write?'Gruppering krever «Flows» (homey.flow) på denne telefonen.':'Sjekk «Vis Flows» på denne telefonen.');
       if(group&&[400,404].includes(res.status))throw Object.assign(new Error('Sonos-gruppen ble ikke funnet. Sjekk høyttalerne i Homey.'),{status:res.status});
       if(res.status===403)throw new Error(write?
@@ -413,7 +418,7 @@ export function nowPlaying(raw,id){
   const field=k=>typeof caps[k]?.value==='string'?caps[k].value.trim().slice(0,180):'';
   const playing=caps.speaker_playing?.value;
   const volume=caps.volume_set?.value;
-  const can={};
+  const can={volume:!!caps.volume_set&&caps.volume_set.setable!==false};
   for(const [key,cap] of Object.entries(transport)){
     can[key]=!!(caps[cap]||d.capabilities?.includes?.(cap))&&caps[cap]?.setable!==false&&
       (key!=='toggle'||typeof playing==='boolean');
@@ -430,8 +435,12 @@ function playback(raw,m,c){
   const first=selected[0],can={};
   const grouped=selected.length>1&&first.sonos;
   for(const key of musicButtons)can[key]=(grouped?[first]:selected).every(s=>s.available&&s.can?.[key]);
+  const groupVolume=grouped&&selected.every(s=>s.sonos);
+  can.volume=selected.every(s=>s.available)&&(groupVolume||selected.every(s=>s.can?.volume));
+  const volume=groupVolume&&selected.every(s=>Number.isFinite(s.volume))?
+    Math.round(selected.reduce((sum,s)=>sum+s.volume,0)/selected.length):first.volume;
   const direct=selected.every(s=>s.id===m.speaker?(m.sonos??s.sonos):s.sonos);
-  return {...first,can,direct,grouped,targets:selected.map(({id,name,available})=>({id,name,available}))};
+  return {...first,volume,can,direct,grouped,targets:selected.map(({id,name,available})=>({id,name,available}))};
 }
 export async function cover(c,id){
   check(typeof id==='string'&&validId.test(id));
@@ -448,10 +457,14 @@ async function currentMusic(c,board){
 export function getSonos(c,speaker,query=''){
   return discover(path=>request(c,path),speaker,query);
 }
-async function checkOutputs(c,board,m){
+function checkedIds(c,board,m){
   const ids=speakerIds(m,c);
   check(ids.length&&JSON.stringify(ids)===JSON.stringify(board.media?.targets?.map(t=>t.id)),
     'Høyttalervalgene er endret. Oppdater først.');
+  return ids;
+}
+async function checkOutputs(c,board,m){
+  const ids=checkedIds(c,board,m);
   const media=ids.length===1?board.media:playback(await request(c,'devices/device'),m,c);
   // Sonos transports control the group. Skip all follower commands, even for
   // Next/Previous, so a single tap cannot advance the queue multiple tracks.
@@ -476,6 +489,30 @@ export async function playSonos(c,board,entry){
   const media=await checkOutputs(c,board,m);
   check(media.direct,'Velg Sonos-høyttalere for å spille en Sonos-liste.');
   return playSelection((path,body)=>request(c,path,'POST',body),media.id,entry);
+}
+// A transport command only goes to the coordinator. Absolute volume either
+// uses the coordinator's group card once, or addresses every selected output.
+export async function setVolume(c,board,percent,stillCurrent){
+  check(Number.isInteger(percent)&&percent>=0&&percent<=100,'Ugyldig volum.');
+  const ids=checkedIds(c,board,board.music);
+  const [m,raw,cards]=await Promise.all([
+    currentMusic(c,board),request(c,'devices/device'),
+    board.media.grouped?request(c,'flow/flowcardaction','GET',null,false,'volume'):null
+  ]);
+  if(!stillCurrent())return false;
+  checkedIds(c,board,m);
+  const players=ids.map(id=>({id,...nowPlaying(raw,id)}));
+  const missing=players.filter(p=>!p.available);
+  check(!missing.length,'Frakoblet – '+missing.map(p=>p.name).join(', ')+'. Endre valget under Høyttalere.');
+  const command=cards&&players.every(p=>p.sonos)&&groupVolumeCommand(cards,ids[0],percent);
+  if(command){
+    await request(c,command.path,'POST',command.body,false,'volume');
+  }else{
+    const fixed=players.filter(p=>!p.can.volume);
+    check(!fixed.length,'Kan ikke justere volum på '+fixed.map(p=>p.name).join(', ')+'.');
+    await sendToOutputs(players,p=>request(c,'devices/device/'+p.id+'/capability/volume_set','PUT',{value:percent/100}));
+  }
+  return true;
 }
 export async function musicCommand(c,board,action,id){
   const m=await currentMusic(c,board);

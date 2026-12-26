@@ -1,5 +1,5 @@
 import {icon} from './icons.js';
-import {check,cover,musicLayout,shortcut,speakerIds} from './homey.js?v=5';
+import {check,cover,musicLayout,shortcut,speakerIds} from './homey.js?v=7';
 
 const safe=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const paths={
@@ -12,7 +12,9 @@ const paths={
   pause:'<g stroke="none" fill="currentColor"><rect x="5" y="4" width="5" height="16" rx="1.3"/><rect x="14" y="4" width="5" height="16" rx="1.3"/></g>',
   toggle:'<path d="M3 5v14l9-7Z" fill="currentColor"/><path d="M16 5v14m5-14v14" stroke-width="2.5"/>',
   down:'<path d="M3 9h4l5-4v14l-5-4H3zM16 12h6"/>',
-  up:'<path d="M3 9h4l5-4v14l-5-4H3zM16 12h6m-3-3v6"/>'
+  up:'<path d="M3 9h4l5-4v14l-5-4H3zM16 12h6m-3-3v6"/>',
+  quiet:'<path d="M6 9h4l5-4v14l-5-4H6Z"/>',
+  loud:'<path d="M2 9h4l5-4v14l-5-4H2ZM15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>'
 };
 const glyph=(name,n=22)=>'<svg aria-hidden="true" width="'+n+'" height="'+n+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">'+paths[name]+'</svg>';
 
@@ -89,7 +91,19 @@ export function player(b,headings,offline,last){
     '<button type="button" class="listOpen" data-do="playlists" aria-haspopup="dialog" '+(!hasLists?'disabled':'')+'>'+glyph('lists',20)+'<span>Spillelister</span>'+icon('down',15)+'</button>'+
     '<button type="button" class="speakerOpen" data-do="speakers" aria-haspopup="dialog">'+icon('speaker',19)+'<span>Høyttalere</span>'+icon('down',15)+'</button></div>'+
     '<div class="audioStatus"><span class="speakerLabel'+(partial?' partial':'')+'">'+icon(partial?'wifi':'signal',16)+'<span>'+safe(speakerLabel(b))+'</span></span>'+
-    '<div class="volume">'+control('down')+(Number.isFinite(s?.volume)?'<output aria-label="Volum på hovedhøyttaleren">'+s.volume+' %</output>':'<span class="volSep"></span>')+control('up')+'</div></div></div></div></section>';
+    '<div class="volume">'+control('down')+(Number.isFinite(s?.volume)?
+      '<button class="volumeOpen" type="button" data-do="volume" aria-haspopup="dialog" aria-label="Juster volum, '+s.volume+' prosent" '+
+      (offline||s.can?.volume===false?'disabled':'')+'>'+s.volume+' %</button>':'<span class="volSep"></span>')+control('up')+'</div></div></div></div></section>';
+}
+export function volumeSheet(b){
+  const targets=b.media.targets||activeIds(b).map(id=>demoCatalog.speakers.find(s=>s.id===id));
+  const rooms=targets.map(t=>t?.name).filter(Boolean).join(' · ');
+  const value=b.media.volume;
+  return '<div class="volumeEditor"><div class="volumeInfo">'+icon('speaker',22)+
+    '<span id="volumeRooms">'+safe(rooms)+'</span><output id="volumeValue" for="volumeLevel">'+value+' %</output></div>'+
+    '<div class="volumeTrack">'+glyph('quiet',21)+
+    '<input type="range" min="0" max="100" step="1" id="volumeLevel" aria-label="Volum" aria-describedby="volumeRooms" aria-valuetext="'+value+' prosent" value="'+value+'" style="--level:'+value+'%">'+
+    glyph('loud',23)+'</div></div>';
 }
 function flowRows(lists,last){
   return '<div class="menugroup playlistRows">'+lists.map((p,n)=>

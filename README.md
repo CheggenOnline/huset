@@ -44,7 +44,7 @@ Tomme seksjoner skjules automatisk. Du finner dem fortsatt under tannhjulet, ogs
 
 Velg **Innstillinger → Appearance**. Standardflisene viser rom, status og en egen bryter. Trykk på resten av flisen for å se detaljer. Velger du **Kompakt**, slår ett trykk på flisen enheten av eller på. Fargen viser status, og sensorer viser måleverdien. Bruk romfilteret til å skille mellom like navn. Under **Enhetsdetaljer** kan du justere dimbare lys i begge visningene.
 
-Slå av **Vis overskrifter** for å skjule alle seksjonsnavn, inkludert den egendefinerte musikkoverskriften. Velg **Lagre utseende**.
+Slå av **Vis overskrifter** for å skjule alle seksjonsnavn, inkludert den egendefinerte musikkoverskriften. Slå av **Vis velkomstseksjon** for å skjule hilsen, dato og værvarsel. Da stopper også oppdateringene av værvarselet. Du kan fortsatt bruke tannhjulet øverst. Velg **Lagre utseende** for å lagre valgene på begge telefonene.
 
 ## Moods
 
@@ -54,11 +54,17 @@ Administrator trenger **Vis Moods** for å hente listen. Hver telefon som skal a
 
 ## Velg høyttalere
 
-Trykk **Høyttalere** ved siden av **Spillelister** i minispilleren. Velg **Hovedhøyttaler** øverst. Valget lagres med en gang og bestemmer hvilken høyttaler som viser låtinfo, omslag og volum. Å bytte hovedhøyttaler flytter ingen rom i Sonos. Hvis spilleren er skjult, kan administrator legge den til og velge første høyttaler under **Innstillinger → Musikk**.
+Trykk **Høyttalere** ved siden av **Spillelister** i minispilleren. Velg **Hovedhøyttaler** øverst. Valget lagres med en gang og bestemmer hvilken høyttaler som viser låtinfo og omslag. Å bytte hovedhøyttaler flytter ingen rom i Sonos. Hvis spilleren er skjult, kan administrator legge den til og velge første høyttaler under **Innstillinger → Musikk**.
 
 Administratorens valg er felles. Et medlem kan velge andre høyttalere på egen telefon og trykke **Bruk felles valg igjen** for å følge administratorens valg. Når telefonen husker tilkoblingen, husker den også medlemmets valg.
 
 En egen Flow som er koblet til en knapp eller spilleliste, kjøres én gang og styrer rommene som er angitt i selve Flowen. Har du egne Flows, kan administrator velge **Bruk bare Flows** i listen over hovedhøyttalere.
+
+## Volum
+
+Trykk på prosenttallet mellom volumknappene. Rommene som er valgt i Huset, vises over skyveknappen. Dra til ønsket volum og slipp. Huset venter et halvt sekund og sender bare den siste verdien. Det kommer ingen melding ved vellykket justering. Pluss og minus bruker fortsatt de valgte Flowene.
+
+For én høyttaler bruker Huset enhetens volumstyring i Homey. For en Sonos-gruppe viser Huset gjennomsnittet når alle de valgte høyttalerne rapporterer volum. Huset bruker **Sett gruppevolum** når det finner et støttet kort med kjent skala. Det styrer den faktiske Sonos-gruppen til hovedhøyttaleren. Hvis kortet mangler eller skalaen er ukjent, setter Huset samme prosent på hver valgte høyttaler. Pass på at valgene i Huset stemmer med rommene i Sonos hvis du har endret gruppen i en annen app.
 
 ## Sonos gjennom Homey
 

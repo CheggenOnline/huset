@@ -1,10 +1,10 @@
 import {icon as i, roomIcon} from './icons.js';
-import * as sections from './sections.js?v=5';
-import * as homey from './homey.js?v=5';
-import * as music from './music.js?v=6';
-import {updateWeather,weatherDetails} from './weather.js?v=5';
-import {lamp,shortcut,check,symbolNames,deviceIcons,scenes} from './homey.js?v=5';
-import {installed,memorable,recall,remember,forget,getDemo,storeDemo,demo,runDemo} from './phone.js?v=5';
+import * as sections from './sections.js?v=7';
+import * as homey from './homey.js?v=7';
+import * as music from './music.js?v=7';
+import {updateWeather,weatherDetails} from './weather.js?v=7';
+import {lamp,shortcut,check,symbolNames,deviceIcons,scenes} from './homey.js?v=7';
+import {installed,memorable,recall,remember,forget,getDemo,storeDemo,demo,runDemo} from './phone.js?v=7';
 
 const $=s=>document.querySelector(s);
 const esc=value=>String(value??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
@@ -42,6 +42,7 @@ function error(message){
   else toast(message);
 }
 function close(){
+  if(screen==='volume'&&volumeEdit?.pointer!=null)cancelVolume();
   library=null;speakerDraft=null;
   if($('#toast')?.parentElement===dialog)document.body.append($('#toast'));
   dialog.close();dialog.innerHTML='';screen='';target='';pending=null;order=null;picker=null;editBack='';confirmAction=null;musicDraft=null;
@@ -69,6 +70,7 @@ function setBusy(value){
   if(primary)primary.disabled=value;
 }
 function renderHeader(){
+  $('.greeting').hidden=!board.rev||!homey.appearance(board.appearance).welcome;
   const now=new Date();
   const h=Number(new Intl.DateTimeFormat('nb-NO',{timeZone:'Europe/Oslo',hour:'2-digit',hourCycle:'h23'}).format(now));
   const day=now.toLocaleDateString('nb-NO',{weekday:'long',day:'numeric',month:'long',timeZone:'Europe/Oslo'});
@@ -154,6 +156,7 @@ function render(){
   const blocks=homey.sectionOrder(board.sections).map(key=>dashboardSection(key,style)).join('');
   const empty=issue?'':'<div class="empty">'+i('grid',34)+'<p>'+(isOwner()?'Velg hva som skal vises under Innstillinger.':'Dashboardet er tomt. Nye valg vises her automatisk.')+'</p></div>';
   $('#content').innerHTML=(blocks||empty)+(profile?'':'<footer><span>Demomodus</span>'+button('connect','Koble til Homey','link')+'</footer>');
+  syncVolume();
   music.paintCover(profile,board.media);
   if($('.filters'))$('.filters').scrollLeft=scroll;
   if(oldFocus)Array.from(document.querySelectorAll('main button')).find(x=>x.dataset.do===oldFocus[0]&&x.dataset.id===oldFocus[1]&&x.dataset.room===oldFocus[2])?.focus({preventScroll:true});
@@ -217,7 +220,6 @@ async function runAction(t,value,confirmed=false){
     }
     try{await homey.control(profile,t,value)}
     catch(e){await refresh(true);throw e}
-    if(preset)toast('Sendt til Homey · '+t.name);
     await wait(330);
     await refresh(true);
     if(!preset&&!issue&&typeof value==='boolean'&&byId(t.id)?.on!==value)toast('Sendt. Venter på enheten.');
@@ -586,12 +588,119 @@ async function sonosChoice(key,pin){
   }
   lastList={key,name:entry.name};
   close();render();
-  toast(connection?'Sendt til Homey · '+entry.name:entry.name+' · Demo');
+  if(!connection)toast(entry.name+' · Demo');
   if(connection)refreshPlayer(connection);
 }
 function refreshPlayer(connection){
   for(const delay of [600,2400])setTimeout(()=>{if(connection===profile)refresh()},delay);
 }
+
+// Keep preview, timer and in-flight request separate from the dashboard's
+// busy state. A quick close after release still commits the final level.
+let volumeEdit=null;
+function volumeMatches(edit){
+  return edit===volumeEdit&&edit.connection===profile&&edit.rev===board.rev&&!issue&&
+    edit.outputs===JSON.stringify(music.activeIds(board))&&board.media?.can?.volume!==false;
+}
+function cancelVolume(){
+  if(volumeEdit)clearTimeout(volumeEdit.timer);
+  volumeEdit=null;
+}
+function syncVolume(){
+  if(volumeEdit&&!volumeMatches(volumeEdit))cancelVolume();
+  const value=volumeEdit?.value??board.media?.volume;
+  const button=$('.volumeOpen');
+  if(screen==='volume'&&(!button||formRev!==board.rev)){
+    const message=$('#formError:not([hidden])')?.textContent;
+    close();
+    if(message)toast(message);
+  }
+  if(!button||!Number.isFinite(value))return;
+  button.textContent=value+' %';
+  button.setAttribute('aria-label','Juster volum, '+value+' prosent');
+  const slider=$('#volumeLevel');
+  if(!slider)return;
+  if(button.disabled&&!slider.disabled&&$('#formError').hidden)error('Volumstyring er ikke tilgjengelig for det valgte oppsettet.');
+  if(!button.disabled&&slider.disabled)$('#formError').hidden=true;
+  slider.disabled=button.disabled;
+  if(slider.valueAsNumber!==value)slider.value=value;
+  slider.style.setProperty('--level',value+'%');
+  slider.setAttribute('aria-valuetext',value+' prosent');
+  $('#volumeValue').value=value+' %';
+}
+function showVolume(){
+  check(!issue&&Number.isFinite(board.media?.volume)&&board.media.can?.volume!==false,'Volum er ikke tilgjengelig.');
+  sheet('volume',music.activeIds(board).length>1?'Gruppevolum':'Volum',music.volumeSheet(board));
+  syncVolume();
+  const slider=$('#volumeLevel');
+  slider.addEventListener('pointerdown',e=>{
+    if(e.isPrimary&&e.button===0)previewVolume(slider,e.pointerId);
+  });
+  slider.addEventListener('input',()=>previewVolume(slider));
+  slider.addEventListener('change',()=>{
+    if(slider.valueAsNumber!==(volumeEdit?.value??board.media.volume))previewVolume(slider);
+  });
+  slider.focus({preventScroll:true});
+}
+function previewVolume(slider,pointer){
+  if(screen!=='volume'||!slider.isConnected)return;
+  const edit=volumeEdit??={connection:profile,rev:board.rev,outputs:JSON.stringify(music.activeIds(board)),version:0};
+  if(pointer!=null)edit.pointer=pointer;
+  edit.value=slider.valueAsNumber;
+  edit.version++;
+  $('#formError').hidden=true;
+  syncVolume();
+  scheduleVolume(edit);
+}
+function scheduleVolume(edit){
+  clearTimeout(edit.timer);
+  edit.timer=null;
+  if(edit.pointer==null)edit.timer=setTimeout(()=>{
+    edit.timer=null;
+    commitVolume(edit);
+  },500);
+}
+function finishVolumeDrag(e){
+  const edit=volumeEdit;
+  if(!edit||edit.pointer!==e.pointerId)return;
+  if(e.type==='pointercancel'){cancelVolume();syncVolume();return}
+  edit.pointer=null;
+  scheduleVolume(edit);
+}
+// One writer at a time. If the thumb moves during preflight, skip that
+// write. If a write already left the phone, keep only the latest new level.
+async function commitVolume(edit){
+  if(edit.sending||edit.timer||edit.pointer!=null||!volumeMatches(edit))return;
+  const {value,version,connection}=edit;
+  const current=()=>volumeMatches(edit)&&edit.version===version;
+  edit.sending=true;
+  try{
+    if(value===board.media.volume)return;
+    if(connection&&!await homey.setVolume(connection,board,value,current))return;
+    if(!volumeMatches(edit))return;
+    seq++;reading=false;
+    board.media.volume=value;
+    if(connection)refreshPlayer(connection);
+    else storeDemo(board);
+  }catch(e){
+    if(volumeMatches(edit)){
+      cancelVolume();syncVolume();
+      if(screen==='volume')error(e.message);else toast(e.message);
+      if(connection)refresh();
+    }
+  }finally{
+    edit.sending=false;
+    if(edit===volumeEdit){
+      if(current()){cancelVolume();syncVolume()}
+      else commitVolume(edit);
+    }
+  }
+}
+window.addEventListener('pointerup',finishVolumeDrag,true);
+window.addEventListener('pointercancel',finishVolumeDrag,true);
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden&&volumeEdit){cancelVolume();syncVolume()}
+});
 async function saveMusic(config,keepOpen=false){
   check(isOwner(),'Bare administrator kan endre musikkoppsettet.');
   const next={...board,music:config};
@@ -612,7 +721,7 @@ async function runMusic(key,id){
     music.demoCommand(board,key,id);
     if(list)lastList=id;
     storeDemo(board);render();
-    toast((list?.name||(volume?(key==='up'?'Volum opp':'Volum ned'):'Avspilling'))+' · Demo');
+    if(!volume)toast((list?.name||'Avspilling')+' · Demo');
     return;
   }
   const connection=profile;
@@ -623,7 +732,6 @@ async function runMusic(key,id){
       const action=commands.shift();
       await homey.musicCommand(connection,board,action,id);
       if(list)lastList=id;
-      toast(list?'Sendt til Homey · '+list.name:action==='up'?'Volum opp sendt':action==='down'?'Volum ned sendt':'Sendt til Homey');
       if(document.hidden)break;
     }
   }catch(e){
@@ -640,7 +748,7 @@ async function submitForm(form){
     case 'editForm':return saveEdit(data);
     case 'musicForm':return saveMusic(musicDraft(data));
     case 'appearanceForm':{
-      const appearance={compact:data.get('style')==='compact',headings:data.has('headings')};
+      const appearance={compact:data.get('style')==='compact',headings:data.has('headings'),welcome:data.has('welcome')};
       await saveBoard({...board,appearance});close();toast('Utseende lagret');return;
     }
     case 'renameForm':{
@@ -680,6 +788,7 @@ async function dispatch(action,id,element){
       close();return runMusic('list',id);
     }
     case 'musicCmd':return runMusic(id);
+    case 'volume':return showVolume();
     case 'install':return install();
     case 'sharing':return share();
     case 'connection':return connection();
