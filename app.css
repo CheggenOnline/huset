@@ -296,16 +296,33 @@ legend{padding:0 0 7px}
 .audioStatus{justify-content:space-between;gap:4px}
 .speakerLabel svg{color:#97c8ff}
 .speakerLabel.partial svg{color:var(--yellow)}
-.outputChoices{overflow:hidden}
-.outputChoices .pickrow:has(:checked){background:#366cb82b}
-.outputChoices .pickrow:has(:disabled){opacity:.55;cursor:default}
-.outputChoices small:empty{display:none}
-.outputChoices+.outputSummary{margin:12px 0}
-.outputSummary select{max-width:100%;text-overflow:ellipsis}
 .busy #speakerForm,.busy #musicForm{pointer-events:none}
-#speakerForm .hint{line-height:1.4}
-#speakerForm .stickyActions small{display:block;text-align:center}
-#speakerForm .stickyActions button{margin-top:8px}
+#speakerForm .mainSpeaker{margin:2px 0 18px;font-weight:600}
+#speakerForm select{max-width:100%;text-overflow:ellipsis;padding-right:28px}
+.speakerRows{list-style:none;padding:0;overflow:hidden}
+.speakerEntry+.speakerEntry{border-top:1px solid var(--line)}
+.speakerLine{display:flex;align-items:center;gap:11px;padding:13px 12px}
+.speakerGlyph{display:grid;place-items:center;flex:none;color:#a9cfff;background:#75b5ff18;border-radius:12px;width:36px;height:40px}
+.speakerName{flex:1;min-width:0;font-size:1rem;font-weight:580;line-height:1.25;overflow-wrap:anywhere}
+.speakerName small{display:block;font-size:.81rem;margin-top:3px}
+.joinSpeaker{min-width:130px;min-height:44px;background:#90c4ff1c;color:#add4ff;border:1px solid #90c4ff36;border-radius:12px;padding:8px 10px;font-size:.86rem;font-weight:620;letter-spacing:-.01em}
+.joinSpeaker:active:not(:disabled){background:#90c4ff36}
+.joinSpeaker.joined{opacity:1;color:#92e5c4;background:#63d5ac12;border-color:#63d5ac30}
+.speakerEntry.isMain{background:#121c2c66;filter:grayscale(1)}
+.speakerEntry.isMain .speakerLine{opacity:.55}
+.speakerEntry.isMain .joinSpeaker{opacity:1}
+.joinPrompt:not(:empty){padding:0 12px 4px}
+.joinPrompt .field{margin-top:0}
+#speakerForm .hint{line-height:1.45;margin-bottom:8px;overflow-wrap:anywhere}
+@media(max-width:390px){
+  .speakerLine{gap:8px;padding:12px 10px}
+  .speakerGlyph{width:26px;height:34px;background:transparent}
+  .joinSpeaker{min-width:119px;padding:8px 7px;font-size:.82rem}
+}
+@media(max-width:354px){
+  .speakerGlyph{display:none}
+  .speakerName{font-size:.92rem}
+}
 .volume{gap:2px}
 .volume output{font-variant-numeric:tabular-nums;text-align:center;min-width:45px;font-size:.88rem;color:#dee8fc}
 .volume button{width:46px;border-radius:14px;color:#f4f8ff}

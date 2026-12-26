@@ -54,11 +54,11 @@ Administrator trenger **Vis Moods** for å hente listen. Hver telefon som skal a
 
 ## Velg høyttalere
 
-Trykk **Høyttalere** ved siden av **Spillelister** i minispilleren. Kryss av for én høyttaler og trykk **Bruk valg**. Ved flere valg kan du velge **Hovedhøyttaler** for låtinfo, omslag og volum. Hvis spilleren er skjult, kan administrator legge den til under **Innstillinger → Musikk** og velge de første høyttalerne der.
+Trykk **Høyttalere** ved siden av **Spillelister** i minispilleren. Velg **Hovedhøyttaler** øverst. Valget lagres med en gang og bestemmer hvilken høyttaler som viser låtinfo, omslag og volum. Å bytte hovedhøyttaler flytter ingen rom i Sonos. Hvis spilleren er skjult, kan administrator legge den til og velge første høyttaler under **Innstillinger → Musikk**.
 
 Administratorens valg er felles. Et medlem kan velge andre høyttalere på egen telefon og trykke **Bruk felles valg igjen** for å følge administratorens valg. Når telefonen husker tilkoblingen, husker den også medlemmets valg.
 
-En egen Flow som er koblet til en knapp eller spilleliste, kjøres én gang og styrer rommene som er angitt i selve Flowen. Har du egne Flows, kan du fjerne alle høyttalerne og velge **Bruk bare Flows** som administrator.
+En egen Flow som er koblet til en knapp eller spilleliste, kjøres én gang og styrer rommene som er angitt i selve Flowen. Har du egne Flows, kan administrator velge **Bruk bare Flows** i listen over hovedhøyttalere.
 
 ## Sonos gjennom Homey
 
@@ -66,9 +66,9 @@ En egen Flow som er koblet til en knapp eller spilleliste, kjøres én gang og s
 2. Under **Innstillinger → Musikk** kan administrator slå av eller på **Vis Sonos-lister og favoritter** og velge **Lagre musikk**. **Test Sonos** teller spillelister og favoritter på hovedhøyttaleren uten å starte avspilling.
 3. Åpne **Spillelister** i minispilleren. Trykk på et navn for å spille på de valgte høyttalerne. Administrator kan trykke på stjernen for å feste valget øverst på begge telefonene.
 
-Ved flere Sonos-høyttalere velger du **Hovedhøyttaler → Grupper i Sonos**. Huset bruker [Homeys gruppekort](https://homey.app/no-no/app/com.sonos/) for å legge de andre valgte rommene til i gruppen til hovedhøyttaleren. Hvis rommet har et annet navn i Sonos, kan du bli bedt om å velge riktig spiller. Hvert rom følger det som spilles i gruppen, og avspilling og sporskift styres fra hovedhøyttaleren. Gruppering påvirker lyden for alle hjemme, også når et medlem velger fra sin telefon.
+Alle høyttalere står under hovedhøyttaleren. Raden for hovedhøyttaleren er grå. Trykk **Legg til i gruppe** på et annet rom. Huset bruker [Homeys gruppekort](https://homey.app/no-no/app/com.sonos/) for å legge akkurat den høyttaleren til i gruppen til hovedhøyttaleren. Knappen viser **Lagt til** når Homey har bekreftet. Menyen forblir åpen, så du kan legge til flere rom etter tur. Hvis Homey og Sonos bruker forskjellige navn, kan du bli bedt om å velge riktig spiller på raden.
 
-Huset oppretter ingen grupper i bakgrunnen. Hvis du har endret gruppen i Sonos, kan du velge **Grupper på nytt**. Å fjerne et kryss endrer valget i Huset. Fjern rom fra selve gruppen i Sonos-appen.
+Gruppering påvirker lyden for alle hjemme. Avspilling og sporskift styres fra hovedhøyttaleren. Frakoblede høyttalere og enheter uten Sonos-støtte kan ikke legges til. Bruk Sonos-appen for å ta rom ut av gruppen. Hvis gruppen endres utenfor Huset, kan du åpne menyen på nytt og legge til rommet igjen.
 
 Listen hentes på nytt hver gang den åpnes. **Oppdater** henter den på nytt mens den er åpen. Søk filtrerer resultatene. Hvis du savner en liste, skriv inn navnet og trykk **Søk også i Sonos via Homey**. For en Spotify-liste kan du prøve å lagre den som favoritt i Sonos. Utvalget avhenger av hva Sonos-kortene i Homey returnerer.
 

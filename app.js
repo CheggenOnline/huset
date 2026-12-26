@@ -1,7 +1,7 @@
 import {icon as i, roomIcon} from './icons.js';
 import * as sections from './sections.js?v=5';
 import * as homey from './homey.js?v=5';
-import * as music from './music.js?v=5';
+import * as music from './music.js?v=6';
 import {updateWeather,weatherDetails} from './weather.js?v=5';
 import {lamp,shortcut,check,symbolNames,deviceIcons,scenes} from './homey.js?v=5';
 import {installed,memorable,recall,remember,forget,getDemo,storeDemo,demo,runDemo} from './phone.js?v=5';
@@ -65,6 +65,8 @@ function setBusy(value){
   document.body.classList.toggle('busy',value);
   dialog.setAttribute('aria-busy',String(value));
   $('#content').setAttribute('aria-busy',String(value));
+  const primary=$('#speakerForm [name=mainOutput]');
+  if(primary)primary.disabled=value;
 }
 function renderHeader(){
   const now=new Date();
@@ -477,40 +479,79 @@ async function editMusic(){
 function discoverSonos(speaker,query){
   return profile?homey.getSonos(profile,speaker,query):music.demoSonos();
 }
+function showSpeakers(options){
+  const [main='']=homey.speakerIds(board.music,profile);
+  sheet('speakers','Høyttalere',music.speakerSheet(board.music,options,main,isOwner(),!!profile?.outputIds));
+  speakerDraft={options,main};
+}
 async function chooseSpeakers(){
   check(board.music,'Åpne Musikk i innstillingene først.');
   const rev=board.rev;
   sheet('speakerLoading','Høyttalere','<p class="waiting">Henter høyttalere …</p>');
   const options=profile?await homey.speakerCatalog(profile):music.demoCatalog.speakers;
   check(rev===board.rev,'Oppsettet er endret. Åpne Høyttalere på nytt.');
-  sheet('speakers','Høyttalere',music.speakerSheet(board,options,isOwner(),!!profile?.outputIds));
-  speakerDraft={options,read:music.mountSpeakers(board,options,isOwner())};
+  showSpeakers(options);
 }
-async function useSpeakers(shared=false){
+function speakerContext(){
   check(screen==='speakers'&&speakerDraft&&formRev===board.rev,'Åpne Høyttalere på nytt.');
-  const ids=shared?null:speakerDraft.read();
-  if(profile&&ids?.length>1){
-    const done=await music.groupSpeakers($('#speakerForm'),()=>homey.prepareSpeakers(profile,formRev,ids));
-    if(!done)return;
-    if(JSON.stringify(ids)===JSON.stringify(music.activeIds(board))){
-      close();toast('Gruppert i Sonos');await refresh(true);return;
-    }
-  }
+  return speakerDraft;
+}
+// Save the selection separately from issuing any physical Sonos command.
+// The owner updates the shared player. A member can keep a local selection.
+async function saveOutputs(ids){
+  const {options}=speakerContext();
   if(isOwner()){
-    check(!shared);
-    const config=music.withSpeakers(board.music,ids,speakerDraft.options);
-    return saveMusic(config,'Høyttalervalg lagret');
+    check(ids);
+    await saveMusic(music.withSpeakers(board.music,ids,options),true);
+  }else{
+    const next={...profile};
+    if(ids)next.outputIds=ids;else delete next.outputIds;
+    const current=await homey.read(next);
+    check(current.rev===board.rev,'Oppsettet er endret. Oppdater og prøv på nytt.');
+    if(saved)await remember(next);
+    profile=next;board=current;issue='';render();
   }
-  // A member may control speakers without permission to edit shared Logic.
-  const next={...profile};
-  if(shared)delete next.outputIds;
-  else next.outputIds=ids;
-  const current=await homey.read(next);
-  check(current.rev===board.rev,'Oppsettet er endret. Oppdater og prøv på nytt.');
-  if(saved)await remember(next);
-  profile=next;board=current;issue='';
-  resetMusic();close();render();
-  toast(shared?'Bruker felles høyttalere':'Høyttalere valgt på denne telefonen');
+  formRev=board.rev;
+}
+async function changePrimary(id){
+  const {options,main}=speakerContext();
+  if(id===main)return;
+  try{
+    check(id===null?!isOwner():id?options.some(s=>s.id===id&&s.available):
+      isOwner()&&(board.music.lists.length||Object.keys(board.music.controls).length),'Velg en tilgjengelig høyttaler.');
+    await saveOutputs(id===null?null:id?[id]:[]);
+    if(screen!=='speakers')return;
+    lastList='';render();showSpeakers(options);
+    $('#speakerForm [name=mainOutput]')?.focus({preventScroll:true});
+  }catch(e){
+    const select=$('#speakerForm [name=mainOutput]');
+    if(select)select.value=main;
+    throw e;
+  }
+}
+async function addSpeaker(id,button){
+  const {options,main}=speakerContext();
+  const leader=options.find(s=>s.id===main),speaker=options.find(s=>s.id===id);
+  check(main!==id&&leader?.available&&leader.sonos&&speaker?.available&&speaker.sonos&&
+    $('#speakerForm [name=mainOutput]').value===main,'Velg to tilgjengelige Sonos-høyttalere.');
+  const ids=homey.speakerIds(board.music,profile);
+  check(ids[0]===main,'Hovedhøyttaleren er endret. Åpne Høyttalere på nytt.');
+  const row=button.closest('.speakerEntry');
+  button.disabled=true;button.textContent='Legger til …';
+  let joined=false;
+  try{
+    // Never replay the join commands for rooms that were added earlier.
+    if(profile&&!await music.joinSpeaker(row,()=>homey.prepareSpeakers(profile,formRev,[main,id])))return;
+    joined=true;
+    button.classList.add('joined');button.textContent='Lagt til';
+    if(!ids.includes(id))await saveOutputs([...ids,id]);
+  }catch(e){
+    if(joined&&profile)throw new Error(speaker.name+' ble lagt til i Sonos, men Huset fikk ikke lagret valget. '+e.message);
+    joined=false;
+    throw e;
+  }finally{
+    if(!joined){button.disabled=false;button.textContent='Legg til i gruppe';button.classList.remove('joined')}
+  }
 }
 function playlists(){
   const native=music.hasSonos(board);
@@ -551,13 +592,15 @@ async function sonosChoice(key,pin){
 function refreshPlayer(connection){
   for(const delay of [600,2400])setTimeout(()=>{if(connection===profile)refresh()},delay);
 }
-async function saveMusic(config,message){
+async function saveMusic(config,keepOpen=false){
   check(isOwner(),'Bare administrator kan endre musikkoppsettet.');
   const next={...board,music:config};
   if(!config||!config.speaker||board.music?.speaker!==config.speaker)next.media=null;
   if(!profile)music.withDemoMusic(next);
   await saveBoard(next);
-  resetMusic();close();toast(message||(config?'Musikk lagret':'Musikk fjernet'));
+  if(!keepOpen){
+    resetMusic();close();toast(config?'Musikk lagret':'Musikk fjernet');
+  }
   if(profile)await refresh(true);
 }
 async function runMusic(key,id){
@@ -595,16 +638,7 @@ async function submitForm(form){
   switch(form.id){
     case 'connectForm':return tryConnection(data,form.dataset.role==='owner');
     case 'editForm':return saveEdit(data);
-    case 'musicForm':{
-      const config=musicDraft(data);
-      if(profile&&!board.music&&config?.speakers?.length>1){
-        check(formRev===board.rev,'Oppsettet er endret. Åpne Musikk på nytt.');
-        const done=await music.groupSpeakers(form,()=>homey.prepareSpeakers(profile,formRev,config.speakers));
-        if(!done)return;
-      }
-      return saveMusic(config);
-    }
-    case 'speakerForm':return useSpeakers();
+    case 'musicForm':return saveMusic(musicDraft(data));
     case 'appearanceForm':{
       const appearance={compact:data.get('style')==='compact',headings:data.has('headings')};
       await saveBoard({...board,appearance});close();toast('Utseende lagret');return;
@@ -637,7 +671,8 @@ async function dispatch(action,id,element){
     case 'musicDelete':return saveMusic(null);
     case 'playlists':return playlists();
     case 'speakers':return chooseSpeakers();
-    case 'sharedSpeakers':return useSpeakers(true);
+    case 'sharedSpeakers':return changePrimary(null);
+    case 'joinSpeaker':return addSpeaker(id,element);
     case 'sonosPlay':return sonosChoice(id,false);
     case 'sonosPin':return sonosChoice(id,true);
     case 'musicList':{
@@ -752,6 +787,9 @@ dialog.addEventListener('click',e=>{
   if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close();
 });
 dialog.addEventListener('submit',e=>{e.preventDefault();perform(()=>submitForm(e.target))});
+dialog.addEventListener('change',e=>{
+  if(screen==='speakers'&&e.target.name==='mainOutput')perform(()=>changePrimary(e.target.value));
+});
 dialog.addEventListener('input',e=>{
   if(e.target.id==='level')$('#amount').textContent=e.target.value+' %';
   if(e.target.id==='search')renderPicker();

@@ -130,97 +130,66 @@ export async function paintCover(c,s){
   finally{if(generation===artGeneration)loading=false}
 }
 
-function speakerOptions(speakers,ids){
-  const missing=ids.filter(id=>!speakers.some(s=>s.id===id)).map(id=>({id,name:'Ukjent høyttaler',available:false}));
-  const rows=[...speakers,...missing].map(s=>{
-    const selected=ids.includes(s.id);
-    const info=[s.room&&s.room!==s.name?s.room:'',s.sonos?'Sonos':'',!s.available?'Frakoblet':''].filter(Boolean).join(' · ');
-    return '<label class="pickrow">'+icon('speaker',21)+'<span>'+safe(s.name)+'<small>'+safe(info)+'</small></span>'+
-      '<input type="checkbox" data-speaker="'+safe(s.id)+'" '+(selected?'checked':!s.available?'disabled':'')+'></label>';
-  });
-  return (rows.length?'<div class="menugroup outputChoices">'+rows.join('')+'</div>':'<p class="hint">Ingen høyttalere funnet i Homey.</p>')+
-    '<div class="outputSummary"></div>';
+function primarySelect(options,main='',allowFlows=false){
+  const missing=main&&!options.some(s=>s.id===main);
+  const placeholder=!main&&!allowFlows?'<option value="" disabled selected>Velg høyttaler</option>':'';
+  return '<label class="field mainSpeaker">Hovedhøyttaler<select name="mainOutput">'+placeholder+
+    (missing?'<option value="'+safe(main)+'" selected disabled>Ukjent høyttaler · Frakoblet</option>':'')+
+    options.map(s=>{
+      const text=[s.name,s.room!==s.name?s.room:'',s.available?'':'Frakoblet'].filter(Boolean).join(' · ');
+      return '<option value="'+safe(s.id)+'"'+(s.id===main?' selected':'')+(s.available?'':' disabled')+'>'+safe(text)+'</option>';
+    }).join('')+(allowFlows?'<option value=""'+(!main?' selected':'')+'>Bruk bare Flows</option>':'')+
+    '</select></label>';
 }
-function trackSpeakers(root,initial,options,changed){
-  let selected=new Set(initial);
-  const summary=root.querySelector('.outputSummary');
-  const update=()=>{
-    const ids=[...selected],items=ids.map(id=>options.find(s=>s.id===id));
-    const offline=items.some(s=>!s?.available);
-    const group=items.length>1&&items.every(s=>s?.sonos);
-    const mixed=!group&&items.length>1&&items.some(s=>s?.sonos);
-    const main=ids.length>1?'<label class="field">Hovedhøyttaler<select name="mainOutput">'+ids.map((id,i)=>
-      '<option value="'+safe(id)+'">'+safe(items[i]?.name||'Frakoblet')+'</option>').join('')+'</select></label>':'';
-    const note=offline?'Fjern frakoblede høyttalere for å bruke valget.':mixed?'En Sonos-gruppe kan bare ha Sonos-høyttalere.':
-      group?'De andre høyttalerne blir med i gruppen til '+items[0].name+' og følger avspillingen der. Dette gjelder hele hjemmet.':
-      ids.length?'':'Ingen høyttalere valgt';
-    const removed=initial.slice(1).some(id=>!selected.has(id)&&options.find(s=>s.id===id)?.sonos);
-    summary.innerHTML=main+(note?'<p class="hint">'+safe(note)+'</p>':'')+
-      (removed?'<p class="hint">Fjern rom fra selve gruppen i Sonos-appen. Å fjerne et kryss her endrer bare valget i Huset.</p>':'')+
-      '<div class="joinPrompt"></div>';
-    changed(ids,{group,invalid:offline||mixed});
-  };
-  root.addEventListener('change',e=>{
-    if(e.target.name==='mainOutput'){
-      selected=new Set([e.target.value,...selected]);update();
-      summary.querySelector('select')?.focus({preventScroll:true});return;
-    }
-    const id=e.target.dataset.speaker;
-    if(!id)return;
-    if(e.target.checked)selected.add(id);else selected.delete(id);
-    update();
-  });
-  update();
+
+export function speakerSheet(m,options,main,owner,local){
+  const leader=options.find(s=>s.id===main);
+  const allowFlows=owner&&(m.lists.length||Object.keys(m.controls).length);
+  const rows=options.map((s,index)=>{
+    const primary=s.id===main;
+    const enabled=leader?.available&&leader.sonos&&s.available&&s.sonos&&!primary;
+    const status=primary?'Hovedhøyttaler':!s.available?'Frakoblet':!s.sonos?'Støtter ikke Sonos':s.room&&s.room!==s.name?s.room:'Sonos';
+    return '<li class="speakerEntry'+(primary?' isMain':'')+'"><div class="speakerLine">'+
+      '<span class="speakerGlyph">'+icon('speaker',21)+'</span>'+
+      '<span class="speakerName" id="speakerName'+index+'">'+safe(s.name)+'<small>'+safe(status)+'</small></span>'+
+      '<button class="joinSpeaker" type="button" data-do="joinSpeaker" data-id="'+safe(s.id)+'" aria-describedby="speakerName'+index+'" '+
+      (enabled?'':'disabled')+'>Legg til i gruppe</button></div><div class="joinPrompt"></div></li>';
+  }).join('');
+  const hint=!options.length?'Ingen høyttalere funnet i Homey.':!leader?.available||!leader.sonos?
+    'Velg en tilgjengelig Sonos-høyttaler som hovedhøyttaler for å gruppere rom.':
+    'Rom du legger til, følger lyden i gruppen til '+leader.name+'.';
+  return '<div id="speakerForm">'+primarySelect(options,main,allowFlows)+
+    (rows?'<ul class="menugroup speakerRows" aria-label="Alle høyttalere">'+rows+'</ul>':'')+
+    '<p class="hint">'+safe(hint)+'</p>'+
+    (local?'<button type="button" class="text" data-do="sharedSpeakers">'+icon('people',18)+'Bruk felles valg igjen</button>':'')+'</div>';
 }
-export function speakerSheet(b,options,owner,local){
-  const custom=b.music.lists.length||Object.keys(b.music.controls).length;
-  return '<form id="speakerForm"><p class="hint">Velg én eller flere høyttalere. Hovedhøyttaleren viser låtinfo og volum.</p>'+
-    speakerOptions(options,activeIds(b))+
-    (custom?'<p class="hint">Egne Flows kjøres én gang og bruker rommene som er valgt i Homey.</p>':'')+
-    (local?'<button type="button" class="text" data-do="sharedSpeakers">'+icon('people',18)+'Bruk felles valg igjen</button>':'')+
-    '<div class="stickyActions"><small>'+(owner?'Felles valg for begge telefonene':'Valget huskes på denne telefonen')+'</small>'+
-    '<button class="primary" type="submit">Bruk valg</button></div></form>';
-}
-export function mountSpeakers(b,options,owner){
-  const form=document.querySelector('#speakerForm'),initial=activeIds(b);
-  const submit=form.querySelector('[type=submit]');
-  const onlyFlows=owner&&(b.music.lists.length||Object.keys(b.music.controls).length);
-  let ids=initial;
-  trackSpeakers(form,initial,options,(selection,{group,invalid})=>{
-    ids=selection;
-    const same=JSON.stringify(initial)===JSON.stringify(ids);
-    submit.disabled=invalid||(!ids.length&&!onlyFlows)||(same&&!group);
-    submit.textContent=group?(same?'Grupper på nytt':'Grupper i Sonos'):!ids.length&&onlyFlows?'Bruk bare Flows':'Bruk valg';
-  });
-  return ()=>{
-    check(!submit.disabled,'Velg tilgjengelige høyttalere.');
-    return ids;
-  };
-}
-// Automatic matching uses player IDs or a unique name. If a room is renamed
-// in Homey, let the user identify the coordinator from Sonos's own choices.
-const pendingGroups=new WeakMap();
-export async function groupSpeakers(form,prepare){
-  const root=form.querySelector('.joinPrompt');
-  let plan=pendingGroups.get(root);
+
+// Each unresolved Sonos name belongs to one row. Changing the primary
+// replaces the rows, so a previous answer cannot target a different group.
+const pendingJoins=new WeakMap();
+export async function joinSpeaker(row,prepare){
+  const root=row.querySelector('.joinPrompt');
+  let plan=pendingJoins.get(root);
   if(!plan){
     plan=await prepare();
-    if(!plan)return true;
-    check(root?.isConnected,'Høyttalervalget er endret. Prøv igjen.');
-    if(plan.questions.some(q=>q.labels)){
-      pendingGroups.set(root,plan);
-      root.innerHTML='<p class="hint">Hvilken spiller i Sonos er «'+safe(plan.leader)+'»? Velg riktig navn før du grupperer.</p>'+
-        plan.questions.map((q,n)=>q.labels?'<label class="field">Hovedhøyttaler sett fra '+safe(q.speaker)+
-          '<select required data-answer="'+n+'"><option value="">Velg spiller</option>'+
-          q.labels.map((s,i)=>'<option value="'+i+'">'+safe(s)+'</option>').join('')+'</select></label>':'').join('');
-      root.scrollIntoView({block:'center'});
+    check(root?.isConnected&&plan?.questions.length===1,'Kontroller høyttalervalgene og prøv igjen.');
+    const labels=plan.questions[0].labels;
+    if(labels){
+      pendingJoins.set(root,plan);
+      root.innerHTML='<label class="field">Velg navnet på «'+safe(plan.leader)+'» i Sonos'+
+        '<select required data-answer="0"><option value="">Velg spiller</option>'+
+        labels.map((s,i)=>'<option value="'+i+'">'+safe(s)+'</option>').join('')+'</select></label>'+
+        '<p class="hint">Trykk «Legg til i gruppe» på samme rad når du har valgt spilleren.</p>';
+      root.scrollIntoView({block:'nearest'});
       return false;
     }
   }
-  const answers=plan.questions.map((q,n)=>root.querySelector('[data-answer="'+n+'"]')?.value);
-  pendingGroups.delete(root);
-  root.innerHTML='<p class="hint" role="status">Grupperer med '+safe(plan.leader)+' …</p>';
-  try{await plan.apply(answers)}finally{root.replaceChildren()}
+  const answer=root.querySelector('select');
+  if(answer&&!answer.reportValidity())return false;
+  pendingJoins.delete(root);
+  const index=answer?.value;
+  root.replaceChildren();
+  await plan.apply([index]);
   return true;
 }
 export function withSpeakers(m,ids,options){
@@ -243,7 +212,7 @@ export function editor(m,catalog,demo){
   return '<form id="musicForm">'+(demo?'<p class="hint">Demomodus med eksempellister. Ingen ekte Flows startes.</p>':'')+
     '<label class="field">Overskrift<input type="text" maxlength="28" name="title" placeholder="Musikk" value="'+safe(m?.name||'Musikk')+'"></label>'+
     (m?'<p class="hint">Velg høyttalere ved siden av Spillelister i minispilleren.</p>':
-      '<h3>Høyttalere</h3>'+speakerOptions(catalog.speakers,[]))+
+      primarySelect(catalog.speakers,'',true)+'<p class="hint">Legg til flere rom fra Høyttalere i minispilleren.</p>')+
     '<section class="sonosSetup" hidden><label class="checkrow"><input type="checkbox" name="sonos"><span>Vis Sonos-lister og favoritter</span></label>'+
     '<p class="hint">Hent listene via Homey på begge telefonene. Testen leser bare listene.</p>'+
     '<button type="button" class="text" id="sonosTest">'+icon('signal',18)+'Test Sonos</button>'+
@@ -272,8 +241,7 @@ export function mountEditor(m,catalog,discover){
   const sonos=form.elements.sonos;
   const test=form.querySelector('#sonosTest'),status=form.querySelector('#sonosStatus');
   let attempt=0;
-  function speakerChanged(ids,flags){
-    if(flags)form.querySelector('[type=submit]').disabled=flags.invalid;
+  function speakerChanged(ids){
     attempt++;
     outputs=ids;
     const current=catalog.speakers.find(s=>s.id===ids[0]);
@@ -281,8 +249,8 @@ export function mountEditor(m,catalog,discover){
     sonos.checked=(ids[0]&&ids[0]===m?.speaker?m.sonos:undefined)??!!current?.sonos;
     test.disabled=false;status.replaceChildren();
   }
-  if(m)speakerChanged(outputs);
-  else trackSpeakers(form,outputs,catalog.speakers,speakerChanged);
+  speakerChanged(outputs);
+  form.elements.mainOutput?.addEventListener('change',e=>speakerChanged(e.target.value?[e.target.value]:[]));
   test.addEventListener('click',async()=>{
     const n=++attempt;
     test.disabled=true;status.textContent='Henter fra Homey …';
