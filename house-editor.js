@@ -8,7 +8,8 @@ const btn=(key,label,style='text',glyph='',i='')=>'<button type="button" class="
 const option=(v,label,selected)=>'<option value="'+esc(v)+'" '+(selected?'selected':'')+'>'+esc(label)+'</option>';
 const nameField=(key,label,value,placeholder='')=>'<label class="field">'+label+'<input name="'+key+
   '" type="text" maxlength="40" value="'+esc(value)+'" placeholder="'+esc(placeholder)+'"></label>';
-const emptyFloor=n=>({name:n+'. etasje',plan:null,rooms:[]});
+const basement='Kjeller';
+const emptyFloor=(name='1. etasje')=>({name,plan:null,rooms:[]});
 const normalize=x=>x.toLocaleLowerCase('nb').trim();
 
 const countText=n=>n+(n===1?' måling':' målinger');
@@ -20,15 +21,31 @@ export function mountEditor(form,block,catalog,demo,error){
   const root=form.querySelector('#floorEditor'),settings=form.querySelector('#houseSettings');
   const el=selector=>root.querySelector(selector);
   const floors=cleanFloors(block.floors);
-  if(!floors.length)floors.push(emptyFloor(1));
+  if(!floors.length)floors.push(emptyFloor());
   let index=0,editing=null,moving=null,loading=false;
   const floor=()=>floors[index];
   const message=()=>{const e=document.getElementById('formError');if(e)e.hidden=true};
+  const isBasement=f=>normalize(f.name)===normalize(basement);
+  function numberedName(except){
+    const used=floors.filter(f=>f!==except&&!isBasement(f));
+    let n=used.length+1;
+    while(used.some(f=>normalize(f.name)===n+'. etasje'))n++;
+    return n+'. etasje';
+  }
+  function floorOptions(){
+    const current=floor();
+    const list=floors.map((t,n)=>option(n,t.name||'Uten navn',n===index)).join('');
+    if(!current.plan&&isBasement(current)){
+      return list+'<optgroup label="Velg etasjenavn">'+option('numbered',numberedName(current))+'</optgroup>';
+    }
+    if(floors.some(isBasement)||current.plan&&(floors.length>=16||floors.some(f=>!f.plan)))return list;
+    return list+'<optgroup label="'+(current.plan?'Legg til etasje':'Velg etasjenavn')+'">'+option('basement',basement)+'</optgroup>';
+  }
   function showFloor(scroll=false){
     editing=null;settings.hidden=false;
     const f=floor();
     const tabs='<div class="floorRow"><select aria-label="Velg etasje" name="floor">'+
-      floors.map((t,n)=>option(n,t.name||'Uten navn',n===index)).join('')+'</select>'+btn('add','Legg til etasje','text','plus')+'</div>';
+      floorOptions()+'</select>'+btn('add','Legg til etasje','text','plus')+'</div>';
     const upload='<label class="uploadPlan '+(f.plan?'replacePlan':'')+'">'+icon(f.plan?'reload':'plus',20)+
       '<span>'+(f.plan?'Bytt plantegning':'Last opp plantegning')+'</span>'+
       '<input type="file" name="plan" accept="image/jpeg,image/png,image/webp,image/heic,image/heif"></label>';
@@ -76,7 +93,7 @@ export function mountEditor(form,block,catalog,demo,error){
       '<div id="roomSettings">'+nameField('roomName','Navn på kartet',r.name,'For eksempel Stue')+
       '<div id="primaryReading"></div><div id="zonePreview"></div>'+
       '<div id="manualSensors"><h3>Sensorer fra Homey</h3>'+
-      '<p class="hint">Velg målingene du vil se i rommet. Første valg vises på kartet.</p>'+
+      '<p class="hint">Velg målingene du vil se i rommet. Første valg vises øverst blant målingene.</p>'+
       '<label class="search">'+icon('search',19)+'<input type="search" name="sensorSearch" placeholder="Søk etter rom, enhet eller måling" aria-label="Søk i sensorer"></label>'+
       '<div id="sensorOptions"></div></div></div>'+
       (!point?'<div class="floorTools">'+btn('move','Flytt markør','text','edit')+btn('removeRoom','Slett rom','text removePlan','bin')+'</div>':'')+
@@ -111,14 +128,14 @@ export function mountEditor(form,block,catalog,demo,error){
     if(values.length||editing.primary){
       const missing=editing.primary&&!values.some(s=>sensorKey(s)===editing.primary);
       const auto=values.length?'Automatisk · '+values[0].title:'Automatisk';
-      el('#primaryReading').innerHTML='<label class="field">Vis på kartet<select name="primaryReading">'+
+      el('#primaryReading').innerHTML='<label class="field">Første måling i romvinduet<select name="primaryReading">'+
         option('',auto,!editing.primary)+(missing?option(editing.primary,'Lagret måling · ikke tilgjengelig',true):'')+
         values.map(s=>option(sensorKey(s),s.title+' · '+s.source,sensorKey(s)===editing.primary)).join('')+'</select></label>';
     }
   }
   function updatePrimary(){
     const {chosen,options}=editing;
-    el('#primaryReading').innerHTML=chosen.size>1?'<label class="field">Vis på kartet<select name="primaryReading">'+
+    el('#primaryReading').innerHTML=chosen.size>1?'<label class="field">Første måling i romvinduet<select name="primaryReading">'+
       Array.from(chosen,(id,i)=>{const s=options.get(id);return option(id,s.title+' · '+s.source+(s.zone?' · '+s.zone:''),!i)}).join('')+'</select></label>':'';
   }
   function renderSensors(){
@@ -158,7 +175,7 @@ export function mountEditor(form,block,catalog,demo,error){
   root.addEventListener('input',e=>{
     if(e.target.name==='floorName'){
       floor().name=e.target.value;
-      el('[name=floor]').options[index].textContent=floor().name||'Uten navn';
+      el('[name=floor]').innerHTML=floorOptions();
     }
     if(!editing?.zoneId&&(e.target.name==='sensorSearch'||e.target.name==='roomName'))renderSensors();
   });
@@ -166,7 +183,21 @@ export function mountEditor(form,block,catalog,demo,error){
     if(loading||!form.isConnected)return;
     const target=e.target;
     message();
-    if(target.name==='floor')return setFloor(Number(target.value));
+    if(target.name==='floor'){
+      if(target.value==='basement'){
+        if(floor().plan){
+          floors.push(emptyFloor(basement));
+          return setFloor(floors.length-1);
+        }
+        floor().name=basement;
+        return setFloor(index);
+      }
+      if(target.value==='numbered'){
+        floor().name=numberedName(floor());
+        return setFloor(index);
+      }
+      return setFloor(Number(target.value));
+    }
     if(target.name==='roomZone')return renderLink(target.value);
     if(target.dataset.sensor){
       const k=target.dataset.sensor;
@@ -200,7 +231,7 @@ export function mountEditor(form,block,catalog,demo,error){
       case 'add':
         if(floors.length>=16)return error('Du kan ha opptil 16 etasjer.');
         if(!floor().plan||!floor().name.trim())return error('Gi etasjen et navn og velg en tegning først.');
-        floors.push(emptyFloor(floors.length+1));setFloor(floors.length-1);break;
+        floors.push(emptyFloor(numberedName()));setFloor(floors.length-1);break;
       case 'room':moving=null;return editRoom(id);
       case 'point':{
         const box=button.getBoundingClientRect();
@@ -220,7 +251,7 @@ export function mountEditor(form,block,catalog,demo,error){
       case 'removeFloor':return confirm('dropFloor','Slett «'+floor().name+'» og alle rommene på denne etasjen?','Slett etasje');
       case 'dropFloor':
         floors.splice(index,1);
-        if(!floors.length)floors.push(emptyFloor(1));
+        if(!floors.length)floors.push(emptyFloor());
         return setFloor(Math.max(0,index-1));
       case 'cancel':el('.planConfirm').replaceChildren();break;
     }
@@ -237,6 +268,11 @@ export function mountEditor(form,block,catalog,demo,error){
     if(loading||editing)throw new Error('Gjør ferdig rommet og vent til bildet er klart.');
     const name=data.get('sectionName').trim();
     if(!name)throw new Error('Gi seksjonen et navn.');
+    const missingBasement=floors.findIndex(f=>isBasement(f)&&!f.plan);
+    if(missingBasement>=0){
+      setFloor(missingBasement);
+      throw new Error('Last opp en plantegning for kjelleren før du lagrer.');
+    }
     const used=floors.length===1&&!floors[0].plan?[]:floors;
     const missing=used.findIndex(f=>!f.name.trim()||!f.plan);
     if(missing>=0){setFloor(missing);throw new Error('Gi hver etasje et navn og last opp en plantegning.')}

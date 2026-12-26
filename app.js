@@ -1,7 +1,7 @@
 import {icon as i, roomIcon} from './icons.js';
 import {demoCatalog,houseCatalog,liveHouse} from './house-model.js?v=11';
-import {mountEditor as mountHouse} from './house-editor.js?v=11';
-import * as house from './house-view.js?v=11';
+import {mountEditor as mountHouse} from './house-editor.js?v=12';
+import * as house from './house-view.js?v=12';
 import * as sections from './sections.js?v=11';
 import * as homey from './homey.js?v=11';
 import * as music from './music.js?v=11';
@@ -64,13 +64,18 @@ function error(message){
   else toast(message);
 }
 function close(){
-  const wasLarge=screen==='houseFull';
+  if(screen==='houseRoom'&&target==='houseFull'&&formRev===board.rev&&blockFor()?.floors?.length)return openFullPlan();
+  if(screen==='confirm'&&confirmAction?.fromRoom&&confirmAction.rev===board.rev){
+    const back=confirmAction.fromRoom;confirmAction=null;
+    return openRoom(back);
+  }
+  const wasLarge=screen==='houseFull'||screen==='houseRoom';
   if(screen==='volume'&&volumeEdits.get(activeId)?.pointer!=null)cancelVolume(activeId);
   library=null;speakerDraft=null;houseDraft=null;
   if($('#toast')?.parentElement===dialog)document.body.append($('#toast'));
   dialog.close();dialog.innerHTML='';screen='';target='';pending=null;order=null;picker=null;editBack='';confirmAction=null;musicDraft=null;
   document.documentElement.classList.remove('modal');
-  if(wasLarge)house.mountViews(board.blocks,!!issue);
+  if(wasLarge)house.mountViews(board.blocks);
 }
 function sheet(key,title,body,back='',id=''){
   library=null;speakerDraft=null;houseDraft=null;
@@ -189,7 +194,9 @@ function render(){
   const empty=issue?'':'<div class="empty">'+i('grid',34)+'<p>'+(isOwner()?'Legg til innhold under Innstillinger → Rediger oppsett.':'Dashboardet er tomt. Nye valg vises her automatisk.')+'</p></div>';
   $('#content').innerHTML=(blocks||empty)+(profile?'':'<footer><span>Demomodus</span>'+button('connect','Koble til Homey','link')+'</footer>');
   if(screen==='houseFull'&&!blockFor()?.floors?.length)close();
-  house.mountViews(board.blocks,!!issue);
+  if(screen==='houseRoom'&&(formRev!==board.rev||!blockFor()?.floors?.length))close();
+  house.mountViews(board.blocks);
+  if(screen==='houseRoom')refreshRoom();
   syncVolume();
   music.paintCovers(profile,board.blocks);
   for(const el of document.querySelectorAll('.filters'))el.scrollLeft=scroll.get(el.closest('[data-block]').dataset.block)||0;
@@ -247,7 +254,7 @@ async function runAction(t,value,confirmed=false){
   check(!issue&&t&&t.available!==false,'Oppdater status før du fortsetter.');
   const mood=t.kind==='mood',press=t.kind==='button',preset=shortcut(t)||mood||press;
   if(t.confirm&&!confirmed){
-    confirmAction={id:t.id,value,rev:board.rev,zoneId:t.zoneId};
+    confirmAction={id:t.id,value,rev:board.rev,zoneId:t.zoneId,fromRoom:screen==='houseRoom'?target:''};
     const what=press?'Trykke på':mood?'Aktivere':shortcut(t)?'Starte Flowen':typeof value==='boolean'?(value?'Slå på':'Slå av'):'Endre lysstyrken for';
     sheet('confirm',what+' '+t.name+'?',(shortcut(t)?note('Dette starter en Flow i Homey.','play'):'')+button('confirm','Bekreft','','primary')+button('close','Avbryt','','secondary'));
     return;
@@ -893,6 +900,28 @@ async function submitForm(form){
     case 'dimForm':return runAction(byId(target),Number(data.get('level'))/100);
   }
 }
+function openFullPlan(){
+  const block=blockFor();
+  check(block?.floors?.length,'Åpne husoversikten på nytt.');
+  sheet('houseFull',block.name,'<div class="houseView enlarged" data-block="'+block.id+'"></div>');
+  house.mountViews(board.blocks);
+}
+function openRoom(back){
+  const room=house.roomDetails(blockFor(),!!issue);
+  check(room,'Velg rommet på nytt.');
+  const body='<div class="roomStats" data-block="'+activeId+'"'+(back==='houseFull'?' data-enlarged':'')+'>'+room.html+'</div>';
+  sheet('houseRoom',room.name,body,'',back);
+  house.mountViews(board.blocks);
+}
+function refreshRoom(){
+  const room=house.roomDetails(blockFor(),!!issue);
+  if(!room)return close();
+  const root=dialog.querySelector('.roomStats'),scroll=dialog.scrollTop;
+  const focus=root.contains(document.activeElement)?document.activeElement.dataset.id:null;
+  root.innerHTML=room.html;
+  if(focus)Array.from(root.querySelectorAll('.roomLight')).find(b=>b.dataset.id===focus)?.focus({preventScroll:true});
+  dialog.scrollTop=scroll;
+}
 async function dispatch(action,id,element){
   switch(action){
     case 'close':return close();
@@ -906,12 +935,8 @@ async function dispatch(action,id,element){
       guardDraft();
       return sheet('addSection','Legg til seksjon',sections.newForm(),'manage');
     case 'editSection':return editSection();
-    case 'houseFull':{
-      const block=blockFor();
-      check(block?.floors?.length,'Åpne husoversikten på nytt.');
-      sheet('houseFull',block.name,'<div class="houseView enlarged" data-block="'+block.id+'"></div>');
-      return house.mountViews(board.blocks,!!issue);
-    }
+    case 'houseFull':return openFullPlan();
+    case 'houseRoom':return openRoom(screen==='houseFull'?'houseFull':'map');
     case 'removeSection':return removeSection();
     case 'deleteSection':return deleteSection();
     case 'playlists':return playlists();

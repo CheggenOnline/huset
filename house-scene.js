@@ -56,7 +56,7 @@ function wallMesh(plan){
   const shade=document.createElement('canvas');shade.width=w;shade.height=h;
   const s=shade.getContext('2d');s.drawImage(canvas,0,0);
   s.globalCompositeOperation='source-in';s.fillStyle='#273249';s.fillRect(0,0,w,h);
-  return {edges,roof:canvas,shade};
+  return {edges,roof:canvas,shade,mask};
 }
 
 export function createScene(plan){
@@ -96,18 +96,20 @@ export function paint(canvas,model,state,rooms,width,height){
   const c=Math.cos(yaw),s=Math.sin(yaw),cosT=Math.cos(tilt),sinT=Math.sin(tilt);
   const bw=w*Math.abs(c)+h*Math.abs(s),bh=(w*Math.abs(s)+h*Math.abs(c))*cosT;
   const unit=Math.max(w,h),wall=unit*.075,slab=unit*.027;
-  const margin=rooms.length?29:10;
+  const {insetX,insetY}=state.frame;
+  const viewW=width-2*insetX,viewH=height-2*insetY;
+  ctx.save();ctx.beginPath();ctx.rect(insetX,insetY,viewW,viewH);ctx.clip();
   const zoom=state.camera?.zoom||1;
-  const scale=zoom*Math.min((width-20)/bw,(height-margin-14)/(bh+(wall+slab)*sinT));
+  const scale=zoom*Math.min((viewW-20)/bw,(viewH-20)/(bh+(wall+slab)*sinT));
   const a=c*scale,b=s*cosT*scale,d=c*cosT*scale,e=-s*scale,z=sinT*scale;
-  let ox=width/2-(w*a+h*e)/2,oy=(height+margin-12)/2-(w*b+h*d)/2+(wall-slab)*z*.5;
+  let ox=width/2-(w*a+h*e)/2,oy=height/2-(w*b+h*d)/2+(wall-slab)*z*.5;
   if(zoom>1){
     const cam=state.camera,room=rooms[state.room];
     if(cam.x==null){
       cam.x=room?-(a*(room.x-.5)*w+e*(room.y-.5)*h):0;
       cam.y=room?-(b*(room.x-.5)*w+d*(room.y-.5)*h):0;
     }
-    const dx=Math.max(0,(bw*scale-width)/2+18),dy=Math.max(0,((bh+(wall+slab)*sinT)*scale-height)/2+32);
+    const dx=Math.max(0,(bw*scale-viewW)/2+18),dy=Math.max(0,((bh+(wall+slab)*sinT)*scale-viewH)/2+18);
     ox+=cam.x=Math.min(dx,Math.max(-dx,cam.x));
     oy+=cam.y=Math.min(dy,Math.max(-dy,cam.y));
   }
@@ -150,5 +152,26 @@ export function paint(canvas,model,state,rooms,width,height){
     faces(model.edges,0,wall,['#9099a4','#6f8195','#dad2c8','#b0bbc1']);
     texture(model.roof,wall);
   }
-  return anchors;
+  ctx.restore();
+  // Invert the floor projection for taps inside a room. A detected wall
+  // between a tap and a marker prevents selecting a room on the other side.
+  function roomAt(px,py,visible){
+    if(px<insetX||py<insetY||px>width-insetX||py>height-insetY)return -1;
+    const det=a*d-b*e;
+    const x=((px-ox)*d-(py-oy)*e)/det,y=((py-oy)*a-(px-ox)*b)/det;
+    if(x<0||x>=w||y<0||y>=h)return -1;
+    let best=-1,limit=unit*.32;
+    for(const i of visible){
+      const dx=rooms[i].x*w-x,dy=rooms[i].y*h-y,dist=Math.hypot(dx,dy);
+      if(dist>=limit)continue;
+      const steps=Math.ceil(dist);
+      let blocked=false;
+      for(let t=2;t<steps-2;t++){
+        if(model.mask[Math.floor(y+dy*t/steps)*w+Math.floor(x+dx*t/steps)]){blocked=true;break}
+      }
+      if(!blocked){best=i;limit=dist}
+    }
+    return best;
+  }
+  return {anchors,roomAt};
 }
