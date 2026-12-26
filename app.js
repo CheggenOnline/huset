@@ -1,8 +1,9 @@
 import {icon as i, roomIcon} from './icons.js';
-import * as homey from './homey.js?v=3';
-import * as music from './music.js?v=3';
-import {lamp,shortcut,check,symbolNames,deviceIcons,scenes} from './homey.js?v=3';
-import {installed,memorable,recall,remember,forget,getDemo,storeDemo,demo,runDemo} from './phone.js?v=3';
+import * as sections from './sections.js?v=4';
+import * as homey from './homey.js?v=4';
+import * as music from './music.js?v=4';
+import {lamp,shortcut,check,symbolNames,deviceIcons,scenes} from './homey.js?v=4';
+import {installed,memorable,recall,remember,forget,getDemo,storeDemo,demo,runDemo} from './phone.js?v=4';
 
 const $=s=>document.querySelector(s);
 const esc=value=>String(value??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
@@ -11,7 +12,7 @@ const fmt=new Intl.NumberFormat('nb-NO',{maximumFractionDigits:1});
 const temp=x=>fmt.format(x)+' °C';
 const pct=x=>Math.round(x*100)+' %';
 const isOwner=()=>!profile||profile.owner;
-const byId=id=>board.tiles.find(t=>t.id===id);
+const byId=id=>board.tiles.find(t=>t.id===id)||board.moods?.find(t=>t.id===id);
 const rooms=()=>[...new Set(board.tiles.filter(t=>!shortcut(t)).map(t=>t.room))];
 const opt=(label,value,selected)=>'<option value="'+esc(value)+'" '+(selected?'selected':'')+'>'+esc(label)+'</option>';
 const button=(action,label,symbol='',style='text',extra='')=>'<button type="button" class="'+style+'" data-do="'+action+'" '+extra+'>'+(symbol?i(symbol,18):'')+esc(label)+'</button>';
@@ -23,7 +24,7 @@ const note=(text,symbol='info')=>'<p class="note">'+i(symbol,19)+'<span>'+esc(te
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 
 let profile=null,board=music.withDemoMusic(getDemo()),saved=false,room='',issue='',busy=false,reading=false,seq=0,toastTimer;
-let pending=null,chosen=null,screen='',target='',formRev=0,confirmAction=null,order=null,picker=null;
+let pending=null,screen='',target='',formRev=0,confirmAction=null,order=null,picker=null,editBack='';
 let musicDraft=null,lastList='',volumeQueue=null,library=null;
 function resetMusic(){
   lastList='';musicDraft=null;library=null;music.clearCover();
@@ -42,7 +43,7 @@ function error(message){
 function close(){
   library=null;
   if($('#toast')?.parentElement===dialog)document.body.append($('#toast'));
-  dialog.close();dialog.innerHTML='';screen='';target='';pending=null;order=null;picker=null;chosen=null;confirmAction=null;musicDraft=null;
+  dialog.close();dialog.innerHTML='';screen='';target='';pending=null;order=null;picker=null;editBack='';confirmAction=null;musicDraft=null;
   document.documentElement.classList.remove('modal');
 }
 function sheet(key,title,body,back='',id=''){
@@ -78,13 +79,14 @@ function renderHeader(){
   const stats=[];
   if(lights.length)stats.push('<span class="warm">'+i('bulb',19)+lights.filter(t=>t.on).length+' lys på</span>');
   if(indoor)stats.push('<span class="cool">'+i('thermo',19)+temp(indoor.temp)+' '+esc(indoor.room.toLowerCase()==='stue'?'i stua':indoor.room)+'</span>');
-  if(!lights.length&&board.tiles.length)stats.push('<span>'+i('power',18)+active.length+' på</span>');
-  if(!board.tiles.length)stats.push('<span>'+i('home',18)+'Felles kontrollpanel</span>');
+  const hasDevices=board.tiles.some(t=>!shortcut(t));
+  if(!lights.length&&hasDevices)stats.push('<span>'+i('power',18)+active.length+' på</span>');
+  if(!hasDevices)stats.push('<span>'+i('home',18)+'Felles kontrollpanel</span>');
   $('#summary').innerHTML=issue?'<span>'+i('wifi',19)+'Kan ikke hente status</span>':stats.join('<b></b>');
   const status=profile?(issue?'Frakoblet':'Homey Pro'):'Demo';
   $('#actions').innerHTML='<button type="button" data-do="'+(profile?'settings':'connect')+'" class="status '+(profile?(issue?'bad':'online'):'demo')+'"><span class="dot"></span>'+status+
     (profile?'':'<span class="connectLabel">Koble til</span>')+'</button>'+
-    (isOwner()?round('add','Legg til','plus','circle topAdd'):'')+round('settings','Innstillinger','gear');
+    round('settings','Innstillinger','gear');
 }
 function status(tile){
   if(issue||tile.available===false)return 'Utilgjengelig';
@@ -96,19 +98,48 @@ function status(tile){
 function symbol(t,small=false){
   return '<span class="symbol '+(t.on&&!issue&&t.available!==false?'lit ':'')+(lamp(t)?'amber ':'')+(t.kind==='sensor'?'sensor ':'')+'ic-'+esc(t.icon)+'">'+i(t.icon,small?22:27)+'</span>';
 }
-function card(t){
+function switchHTML(t){
+  if(t.kind!=='switch')return '';
+  const disabled=!!issue||t.available===false||t.on==null;
+  return '<button type="button" class="switch" data-do="toggle" data-id="'+esc(t.id)+'" role="switch" aria-label="'+esc(t.name+' i '+t.room)+'" aria-checked="'+(t.on===true)+'" '+(disabled?'disabled':'')+'><span><b></b></span></button>';
+}
+function classicCard(t){
+  const lit=t.on&&!issue&&t.available!==false;
+  return '<article class="tile classicTile '+(lit?(lamp(t)?'glow':'powered'):'')+'">'+
+    '<button type="button" class="detail" data-do="detail" data-id="'+esc(t.id)+'" aria-label="'+esc('Åpne '+t.name+', '+t.room+', '+status(t))+'">'+
+    symbol(t)+'<span class="caption"><strong>'+esc(t.name)+'</strong><span class="subline"><span>'+esc(t.room)+'</span><b>·</b><span>'+esc(status(t))+'</span></span></span></button>'+
+    (t.kind==='sensor'?'<span class="reading">'+i('thermo',19)+'</span>':switchHTML(t))+'</article>';
+}
+function compactCard(t){
   const sensor=t.kind==='sensor',unavailable=!!issue||t.available===false;
   const toggle=!sensor&&!unavailable&&typeof t.on==='boolean';
   const state=toggle&&t.on?(lamp(t)?'glow':'powered'):unavailable?'unavailable':'';
   const attrs=toggle?'role="switch" aria-checked="'+t.on+'" data-do="toggle"':'data-do="detail"';
   const label=t.name+' i '+t.room+(toggle?'':', '+status(t));
   const value=sensor&&!unavailable&&Number.isFinite(t.temp)?'<small>'+esc(temp(t.temp))+'</small>':'';
-  return '<button type="button" class="tile '+state+'" '+attrs+' data-id="'+esc(t.id)+'" aria-label="'+esc(label)+'">'+
+  return '<button type="button" class="tile compactTile '+state+'" '+attrs+' data-id="'+esc(t.id)+'" aria-label="'+esc(label)+'">'+
     symbol(t,true)+'<span class="caption"><strong>'+esc(t.name)+'</strong>'+value+'</span>'+
     (unavailable?i('wifi',16):!sensor&&!toggle?i('help',16):'')+'</button>';
 }
 function sceneButton(t){
   return '<button type="button" class="scene ic-'+esc(t.icon)+'" data-do="run" data-id="'+esc(t.id)+'" '+(issue?'disabled':'')+'><span>'+i(t.icon,25)+'</span><strong>'+esc(t.name)+'</strong></button>';
+}
+function dashboardSection(key,style){
+  if(key==='music')return music.player(board,style.headings,!!issue,lastList);
+  const items=sections.group(board,key);
+  if(!items.length)return '';
+  const title=sections.names[key];
+  const heading=style.headings?'<h2>'+title+'</h2>':'';
+  const wrap=(cls,body)=>'<section class="'+cls+'" data-section="'+key+'" aria-label="'+title+'">'+heading+body+'</section>';
+  if(key==='flows')return wrap('scenes','<div class="sceneList">'+items.map(sceneButton).join('')+'</div>');
+  if(key==='moods')return wrap('moods','<div class="moodGrid">'+items.map(t=>sections.moodCard(t,!!issue)).join('')+'</div>');
+  const all=rooms();
+  if(!all.includes(room))room='';
+  const list=items.filter(t=>!room||room===t.room);
+  const filters='<nav class="filters" aria-label="Filtrer rom">'+['',...all].map(r=>
+    '<button data-do="room" class="chip" data-room="'+esc(r)+'" aria-pressed="'+(room===r)+'">'+roomIcon(r)+esc(r||'Alle')+'</button>').join('')+'</nav>';
+  return wrap('devices',filters+'<div class="tiles '+(style.compact?'compact':'standard')+'">'+
+    list.map(style.compact?compactCard:classicCard).join('')+'</div>');
 }
 function render(){
   const scroll=$('.filters')?.scrollLeft||0;
@@ -116,17 +147,10 @@ function render(){
   const oldFocus=focus?.closest('main')&&focus.dataset.do?[focus.dataset.do,focus.dataset.id,focus.dataset.room]:null;
   renderHeader();
   $('#banner').innerHTML=issue?'<div class="alert">'+i('wifi',20)+'<span>'+esc(issue)+'</span>'+button('refresh','Prøv igjen','reload')+'</div>':'';
-  const flows=board.tiles.filter(shortcut);
-  const all=rooms();if(!all.includes(room))room='';
-  const list=board.tiles.filter(t=>!shortcut(t)&&(!room||room===t.room));
-  const add=isOwner()?'<button class="addTile" data-do="add">'+i('plus',21)+'Legg til</button>':'';
-  $('#content').innerHTML=(flows.length?'<section class="scenes"><h2>Snarveier</h2><div class="sceneList">'+flows.map(sceneButton).join('')+'</div></section>':'')+
-    music.player(board,isOwner(),!!issue,lastList)+
-    '<section class="devices"><div class="sectionhead"><h2>Enheter</h2>'+
-    (isOwner()&&board.tiles.length?button('manage','Rediger','edit'):'')+'</div>'+
-    (all.length?'<nav class="filters" aria-label="Filtrer rom">'+['',...all].map(r=>'<button data-do="room" class="chip" data-room="'+esc(r)+'" aria-pressed="'+(room===r)+'">'+roomIcon(r)+esc(r||'Alle')+'</button>').join('')+'</nav>':'')+
-    (list.length?'<div class="tiles">'+list.map(card).join('')+add+'</div>':'<div class="empty">'+i('devices',36)+'<h3>Ingen enheter ennå</h3><p>'+(isOwner()?'Velg hvilke brytere som skal vises her.':'Nye brytere vises her når de blir lagt til.')+'</p>'+(isOwner()?button('add','Legg til enheter','plus','primary'):'')+'</div>')+
-    '</section><footer>'+(profile?button('refresh','Oppdater status','reload'):'<span>Demomodus</span>'+button('connect','Koble til Homey','link'))+'</footer>';
+  const style=homey.appearance(board.appearance);
+  const blocks=homey.sectionOrder(board.sections).map(key=>dashboardSection(key,style)).join('');
+  const empty=issue?'':'<div class="empty">'+i('grid',34)+'<p>'+(isOwner()?'Velg hva som skal vises under Innstillinger.':'Dashboardet er tomt. Nye valg vises her automatisk.')+'</p></div>';
+  $('#content').innerHTML=(blocks||empty)+'<footer>'+(profile?button('refresh','Oppdater status','reload'):'<span>Demomodus</span>'+button('connect','Koble til Homey','link'))+'</footer>';
   music.paintCover(profile,board.media);
   if($('.filters'))$('.filters').scrollLeft=scroll;
   if(oldFocus)Array.from(document.querySelectorAll('main button')).find(x=>x.dataset.do===oldFocus[0]&&x.dataset.id===oldFocus[1]&&x.dataset.room===oldFocus[2])?.focus({preventScroll:true});
@@ -167,9 +191,10 @@ async function saveBoard(next,rev=formRev){
 }
 async function runAction(t,value,confirmed=false){
   check(!issue&&t&&t.available!==false,'Oppdater status før du fortsetter.');
+  const mood=t.kind==='mood',preset=shortcut(t)||mood;
   if(t.confirm&&!confirmed){
     confirmAction={id:t.id,value,rev:board.rev};
-    const what=shortcut(t)?'Starte snarveien':typeof value==='boolean'?(value?'Slå på':'Slå av'):'Endre lysstyrken for';
+    const what=mood?'Aktivere':shortcut(t)?'Starte Flowen':typeof value==='boolean'?(value?'Slå på':'Slå av'):'Endre lysstyrken for';
     sheet('confirm',what+' '+t.name+'?',(shortcut(t)?note('Dette starter en Flow i Homey.','play'):'')+button('confirm','Bekreft','','primary')+button('close','Avbryt','','secondary'));
     return;
   }
@@ -177,18 +202,18 @@ async function runAction(t,value,confirmed=false){
   if(screen==='confirm')close();
   if(profile){
     const oldRev=board.rev;
-    if(shortcut(t)||t.confirm){
+    if(preset||t.confirm){
       const latest=await homey.read(profile);
       check(latest.rev===oldRev,'Oppsettet er endret. Oppdater før du fortsetter.');
     }
     try{await homey.control(profile,t,value)}
     catch(e){await refresh(true);throw e}
-    if(shortcut(t))toast('Sendt til Homey · '+t.name);
+    if(preset)toast('Sendt til Homey · '+t.name);
     await wait(330);
     await refresh(true);
-    if(!shortcut(t)&&!issue&&typeof value==='boolean'&&byId(t.id)?.on!==value)toast('Sendt. Venter på enheten.');
+    if(!preset&&!issue&&typeof value==='boolean'&&byId(t.id)?.on!==value)toast('Sendt. Venter på enheten.');
   }else{
-    if(shortcut(t)){runDemo(board,t.id);toast(t.name+' · Demo')}
+    if(preset){runDemo(board,t.id);toast(t.name+' · Demo')}
     else if(typeof value==='boolean'){t.on=value;if(value&&t.dim===0)t.dim=1}
     else{t.dim=value;t.on=value>0}
     storeDemo(board);render();
@@ -201,14 +226,23 @@ function menuButton(action,ico,name,info=''){
   return '<button type="button" class="menu" data-do="'+action+'">'+i(ico,22)+'<span><strong>'+esc(name)+'</strong>'+(info?'<small>'+esc(info)+'</small>':'')+'</span>'+i('next',17)+'</button>';
 }
 function settings(){
-  sheet('settings','Innstillinger',
-    '<div class="menugroup">'+
-    (profile?menuButton('connection','signal','Homey Pro',issue?'Kontakt mangler':(saved?'Husket på denne telefonen':'Tilkoblet i denne fanen')):menuButton('connect','link','Koble til Homey','Du bruker demomodus'))+
+  const style=homey.appearance(board.appearance);
+  const editLinks=['flows','devices','music','moods'].map(key=>{
+    const count=sections.group(board,key).length;
+    const summary=key==='music'?board.music?.name:count?count+' valgt':'';
+    return menuButton(sections.actions[key],sections.symbols[key],sections.names[key],summary||'Ingen valgt · skjult');
+  }).join('');
+  const editing=isOwner()?'<div class="menugroup mainSettings">'+
+    menuButton('manage','sort','Rediger oppsett','Rekkefølge på seksjoner og kort')+
+    menuButton('appearance','grid','Appearance',(style.compact?'Kompakte fliser':'Standardfliser')+' · '+(style.headings?'Med overskrifter':'Uten overskrifter'))+
+    '</div><h3>Rediger innhold</h3><div class="menugroup mainSettings">'+editLinks+'</div>':'';
+  sheet('settings','Innstillinger',editing+
+    (isOwner()?'<h3>Hjem og tilkobling</h3>':'')+'<div class="menugroup">'+
+    (board.tiles.some(t=>!shortcut(t))?menuButton('deviceInfo','devices','Enhetsdetaljer','Lysstyrke og status per enhet'):'')+
+    (isOwner()?menuButton('rename','home','Navn på hjemmet',board.name):'')+
+    (profile?menuButton('connection','signal','Homey Pro',issue?'Kontakt mangler':(saved?'Husket på denne telefonen':'Kun i denne fanen')):menuButton('connect','link','Koble til Homey','Du bruker demomodus'))+
     menuButton('sharing','people','Del hjemmet','Sett opp den andre telefonen')+
     menuButton('install','phone','Huset på iPhone',installed?'Åpnet fra hjemskjermen':'Legg til på hjemskjermen')+
-    '</div><div class="menugroup">'+
-    (board.tiles.some(t=>!shortcut(t))?menuButton('deviceInfo','devices','Enhetsdetaljer','Lysstyrke og status per enhet'):'')+
-    (isOwner()?menuButton('musicEdit','speaker','Musikk','Spillelister, høyttaler og volum')+menuButton('rename','home','Navn på hjemmet',board.name)+menuButton('manage','edit','Rediger oppsett','Endre navn, rom og rekkefølge'):'')+
     (profile?menuButton('disconnect','unlink','Koble fra denne telefonen'):menuButton('reset','reload','Nullstill demo'))+
     '</div>'+(profile?'':note('Demoen lagres lokalt. Her kan du teste brytere uten å endre noe i Homey.'))+
     '<a class="plainLink" href="'+esc(new URL('../webapps/',import.meta.url).href)+'" target="_blank" rel="noopener noreferrer">Alle webapper</a>');
@@ -223,6 +257,7 @@ function permissions(owner){
   return '<ul class="scopes"><li>Se og styre enheter</li><li>'+(owner?'Variabler (hovedvalget) og Vis variabler':'Vis variabler')+'</li>'+
    (owner?'<li>Se soner for å hente romnavn</li>':'')+
    '<li>'+(owner?'Se og starte Flows':'Starte Flows')+' for snarveier og musikk</li>'+
+   '<li>Valgfritt for Moods – «'+(owner?'Vis Moods» og «':'')+'Still inn Moods»</li>'+
    '<li>Valgfritt for Sonos – «Vis Flows» for å hente lister. Direkte avspilling krever «Flows» (homey.flow), som også gir tilgang til å endre Flows.</li></ul>';
 }
 function share(){
@@ -272,7 +307,7 @@ async function finishSetup(state,keep){
   else if(saved||installed)await forget();
   resetMusic();saved=keep;profile=state.profile;board=state.board;room='';issue='';
   close();render();toast('Koblet til Homey Pro');
-  if(profile.owner&&!board.tiles.length&&!board.music)await add();
+  if(profile.owner&&!board.tiles.length&&!board.music&&!board.moods?.length)settings();
 }
 async function tryConnection(data,owner){
   const c=homey.credentials(data.get('host'),data.get('token'),owner,data.get('nickname'));
@@ -283,7 +318,7 @@ async function tryConnection(data,owner){
     sheet('initialize','Opprett felles oppsett',
       '<p>Kontakt med Homey Pro. Fant '+result.total+' støttede enheter.</p><p>Huset vil opprette tekstvariabelen <strong>'+homey.variableName+'</strong> under Logikk på Homey. Begge iPhonene leser menyen med brytere og snarveier derfra.</p>'+
       note('Du velger selv hvilke enheter dere vil se. Ingen brytere aktiveres ved tilkobling.','shield')+
-      button('initialize','Opprett og velg enheter','plus','primary')+button('close','Avbryt','','secondary'));
+      button('initialize','Opprett og velg innhold','plus','primary')+button('close','Avbryt','','secondary'));
   }else await finishSetup(result,keep);
 }
 function disconnect(){
@@ -300,16 +335,18 @@ function iconList(current,flow){
     '<label title="'+symbolNames[name]+'"><input type="radio" name="icon" value="'+name+'" '+(name===current?'checked':'')+' aria-label="'+symbolNames[name]+'"><span>'+i(name,24)+'</span></label>').join('')+'</div></fieldset>';
 }
 function edit(t){
-  const flow=t&&shortcut(t);
-  sheet('edit',t?(flow?'Rediger snarvei':'Rediger enhet'):'Ny demobryter',
+  check(isOwner(),'Bare administrator kan redigere.');
+  editBack=screen==='list'?sections.actions[picker.key]:screen==='manage'?'manage':'deviceInfo';
+  const flow=t&&shortcut(t),mood=t?.kind==='mood';
+  sheet('edit',t?(flow?'Rediger Flow':mood?'Rediger Mood':'Rediger enhet'):'Ny demobryter',
     '<form id="editForm">'+(!t?note('Denne bryteren finnes bare i demoen. For å legge til en ekte bryter, koble til Homey.'):'')+
     input('name','Navn',t?.name||'',60,'required placeholder="'+(flow?'Navn på snarvei':'For eksempel Leselys')+'"')+
     (flow?'':input('room','Rom',t?.room||room||'',36,'required list="rooms" placeholder="Velg eller skriv et nytt rom"')+
     '<datalist id="rooms">'+rooms().map(r=>opt(r,r,false)).join('')+'</datalist>')+
-    iconList(t?.icon||'bulb',flow)+(!t?toggle('dim','Kan dimmes',false):'')+
+    (mood?sections.tonePicker(t.tone):iconList(t?.icon||'bulb',flow))+(!t?toggle('dim','Kan dimmes',false):'')+
     (t?.kind!=='sensor'?toggle('confirm','Be om bekreftelse før bruk',!!t?.confirm):'')+
     submit(t?'Lagre endringer':'Legg til bryter')+
-    (t?button('remove','Fjern fra oppsettet','bin','deleteLink'):'')+'</form>',t?'manage':'',t?.id||'');
+    (t?button('remove','Fjern fra oppsettet','bin','deleteLink'):'')+'</form>',editBack,t?.id||'');
 }
 function deviceInfo(){
   sheet('deviceInfo','Enhetsdetaljer','<div class="menugroup">'+board.tiles.filter(t=>!shortcut(t)).map(t=>
@@ -332,73 +369,99 @@ function detail(t){
     'deviceInfo',t.id);
 }
 function manage(){
-  order=[...board.tiles];
-  sheet('manage','Rediger oppsett','<p class="explain">Velg et kort for å endre eller fjerne det. Bruk knappene til høyre for å flytte kortet.</p>'+
-    '<div id="ordered"></div><div class="stickyActions">'+button('order','Lagre rekkefølge','done','primary')+'</div>');
+  check(isOwner(),'Bare administrator kan redigere.');
+  order=sections.startOrder(board);
+  sheet('manage','Rediger oppsett','<p class="hint">Flytt seksjonene med pilene. Trykk på en seksjon for å flytte eller redigere kortene i den.</p>'+
+    '<div id="ordered"></div><div class="stickyActions">'+button('order','Lagre rekkefølge','done','primary')+'</div>','settings');
   renderOrder();
 }
 function renderOrder(){
-  const group=(title,tiles)=>tiles.length?'<h3>'+title+'</h3><div class="menugroup">'+tiles.map((t,k)=>{
-    const id='data-id="'+esc(t.id)+'"';
-    return '<div class="orderRow"><button data-do="edit" '+id+'>'+i(t.icon,22)+'<span>'+esc(t.name)+'<small>'+esc(t.room||(t.kind==='advancedflow'?'Advanced Flow':'Flow'))+'</small></span></button>'+
-      round('up','Flytt '+t.name+' opp','up','bare',id+(k===0?' disabled':''))+
-      round('down','Flytt '+t.name+' ned','down','bare',id+(k===tiles.length-1?' disabled':''))+'</div>';
-  }).join('')+'</div>':'';
-  $('#ordered').innerHTML=group('Snarveier',order.filter(shortcut))+group('Enheter',order.filter(t=>!shortcut(t)))||'<p>Her er det tomt. Legg til din første enhet med plussknappen.</p>';
-  $('[data-do="order"]').disabled=order.every((t,n)=>board.tiles[n]?.id===t.id);
+  $('#ordered').innerHTML=sections.orderRows(board,order);
+  $('[data-do="order"]').disabled=!sections.orderChanged(order);
 }
-async function add(){
-  check(isOwner(),'Bare administrator kan legge til enheter.');
-  if(!profile){sheet('add','Legg til','<div class="menugroup">'+menuButton('connect','link','Koble til Homey','Hent enheter og Flows fra hjemmet ditt')+menuButton('musicEdit','speaker','Musikk','Spillelister, høyttaler og volum')+menuButton('new','plus','Ny demobryter','Prøv et eget navn, rom og symbol')+'</div>');return}
-  sheet('list','Legg til fra Homey','<p class="waiting">Henter enheter og Flows …</p>');
-  const revision=board.rev;
-  const result=await homey.catalog(profile);
-  if(screen!=='list')return;
-  picker={...result,type:'device'};chosen=new Set();
-  sheet('list','Legg til fra Homey',
-    '<div class="segments"><button data-do="tab" data-id="device" aria-pressed="true">Enheter</button><button data-do="tab" data-id="flow" aria-pressed="false">Flows</button><button data-do="musicEdit">Musikk</button></div>'+
-    '<label class="search">'+i('search',20)+'<input type="search" id="search" placeholder="Søk etter navn eller rom" aria-label="Søk etter navn eller rom"></label>'+
-    '<div id="options"></div><div class="stickyActions">'+button('import','Legg til','','primary','disabled')+'</div>');
-  formRev=revision;renderPicker();
+function guardDraft(){
+  if(screen==='manage')check(!sections.orderChanged(order),'Lagre rekkefølgen før du redigerer et kort.');
+  if(screen==='list')check(!sections.selectionChanged(picker),'Lagre valgene før du redigerer et kort.');
+  if(screen==='list'||screen==='manage')check(formRev===board.rev,'Oppsettet er endret. Åpne menyen på nytt.');
+}
+async function selectItems(key){
+  check(isOwner(),'Bare administrator kan redigere oppsettet.');
+  const rev=board.rev,back=screen==='manage'?'manage':'settings',title=sections.names[key];
+  const opening='<p class="waiting">Henter '+title.toLocaleLowerCase('nb')+' …</p>';
+  sheet('listLoading',title,opening,back);
+  let result,warning='';
+  if(profile){
+    try{
+      result=await homey.catalog(profile,key);
+      if(result.noFlows)warning=note('Kunne ikke hente Flows. Sjekk «Vis Flows» i Homey.','warn');
+      else if(result.noZones)warning=note('Romnavn mangler. Sjekk «Vis soner» i Homey.','warn');
+    }catch(e){
+      result={items:[]};warning=note(e.message,'warn');
+    }
+  }else{
+    const samples=demo();
+    samples.tiles.push({id:'a_demo',kind:'advancedflow',name:'Lys på kjøkkenet',icon:'bulb',room:'',confirm:true});
+    const items=sections.group(samples,key);
+    for(const t of sections.group(board,key))if(!items.some(x=>x.id===t.id))items.push(t);
+    result={items};
+  }
+  if(screen!=='listLoading')return;
+  check(rev===board.rev,'Oppsettet er endret. Åpne menyen på nytt.');
+  picker=sections.selection(board,key,result);
+  const description=key==='flows'?'Velg Flows som kan startes manuelt. Du kan fjerne avkryssingen uten å endre valgene under Musikk.':
+    key==='moods'?'Velg stemninger fra Homey. Et trykk på flisen aktiverer stemningen.':'Velg brytere og sensorer som skal vises i Huset.';
+  sheet('list',title,warning+'<p class="hint">'+description+'</p>'+
+    '<label class="search pickerSearch">'+i('search',20)+'<input type="search" id="search" placeholder="Søk etter navn eller rom" aria-label="Søk etter navn eller rom"></label>'+
+    '<div class="pickTools">'+button('onlyChosen','Vis valgte','','text','aria-pressed="false"')+
+    button('clearSelection','Fjern alle valg','','text')+'</div>'+
+    '<div id="options"></div>'+(!profile&&key==='devices'?button('new','Ny demobryter','plus','secondary'):'')+
+    '<div class="stickyActions"><small id="pickSummary" role="status"></small>'+button('import','Lagre valg','','primary','disabled')+'</div>',back);
+  formRev=rev;renderPicker();
 }
 function renderPicker(){
-  const isFlow=picker.type==='flow';
-  const q=$('#search').value.trim().toLowerCase();
-  const list=picker.items.filter(t=>shortcut(t)===isFlow&&(t.name+' '+t.room).toLowerCase().includes(q));
-  const message=isFlow&&picker.noFlows?note('Se Flows kreves for å hente snarveier. Kontroller nøkkelen i Homey.') :
-    !isFlow&&picker.noZones?note('Romnavn mangler. Velg «Se soner» i Homey, eller rediger rommet etterpå.'):'';
-  $('#options').innerHTML=message+(isFlow?'<p class="hint listHint">Velg Flows som kan startes manuelt. Du blir bedt om å bekrefte før de starter.</p>':'')+
-    (list.length?'<div class="menugroup">'+list.map(t=>{
-      const exists=!!byId(t.id);
-      return '<label class="pickrow">'+i(t.icon,22)+'<span>'+esc(t.name)+'<small>'+esc((t.room||(t.kind==='advancedflow'?'Advanced Flow':'Flow'))+(t.available===false?' · Frakoblet':'')+(exists?' · Lagt til':''))+'</small></span><input type="checkbox" data-choice="'+t.id+'" '+(exists?'disabled checked':chosen.has(t.id)?'checked':'')+'></label>';
-    }).join('')+'</div>':'<p class="center">'+(q?'Ingen treff.':isFlow?'Fant ingen tilgjengelige Flows.':'Fant ingen støttede brytere eller temperatursensorer.')+'</p>');
+  $('#options').innerHTML=sections.pickerRows(picker,$('#search').value);
+  const filter=$('[data-do="onlyChosen"]');
+  filter.setAttribute('aria-pressed',String(picker.onlyChosen));
+  filter.textContent=picker.onlyChosen?'Vis alle':'Vis valgte';
   countPicked();
 }
 function countPicked(){
-  const b=$('[data-do="import"]');
-  b.disabled=chosen.size===0;
-  b.textContent=chosen.size?'Legg til valgte ('+chosen.size+')':'Velg kort';
+  const count=picker.chosen.size;
+  $('[data-do="clearSelection"]').disabled=!count;
+  $('[data-do="import"]').disabled=!sections.selectionChanged(picker);
+  $('#pickSummary').textContent=count?count+' valgt for begge telefonene':'Ingen valgt · seksjonen skjules';
+}
+async function saveSelection(){
+  check(screen==='list'&&sections.selectionChanged(picker));
+  const items=picker.items.filter(t=>picker.chosen.has(t.id)).map(t=>byId(t.id)||t);
+  const next=sections.replaceGroup(board,picker.key,items);
+  if(picker.key==='devices')room='';
+  const name=sections.names[picker.key];
+  await saveBoard(next);
+  close();toast(items.length?name+' oppdatert':name+' skjult');
 }
 async function saveEdit(data){
   const original=target?byId(target):null;
-  check(!target||original,'Enheten finnes ikke lenger.');
+  check(!target||original,'Kortet finnes ikke lenger.');
   const t=original?{...original}:{id:'test_'+crypto.randomUUID(),kind:'switch',on:false,...(data.has('dim')?{dim:.7}:{})};
-  t.name=data.get('name').trim();t.room=shortcut(t)?'':data.get('room').trim();t.icon=data.get('icon');t.confirm=data.has('confirm');
-  check(t.name&&(shortcut(t)||t.room)&&Object.hasOwn(symbolNames,t.icon),'Fyll ut alle feltene.');
-  const tiles=original?board.tiles.map(item=>item.id===t.id?t:item):[...board.tiles,t];
-  if(room&&t.room!==room)room='';
-  await saveBoard({...board,tiles});
+  t.name=data.get('name').trim();t.room=shortcut(t)?'':data.get('room').trim();t.confirm=data.has('confirm');
+  if(t.kind==='mood')t.tone=data.get('tone');
+  else t.icon=data.get('icon');
+  check(t.name&&(shortcut(t)||t.room)&&(t.kind==='mood'?Object.hasOwn(homey.moodTones,t.tone):Object.hasOwn(symbolNames,t.icon)),'Fyll ut alle feltene.');
+  const field=t.kind==='mood'?'moods':'tiles';
+  const updated=original?board[field].map(item=>item.id===t.id?t:item):[...board.tiles,t];
+  if(field==='tiles'&&!shortcut(t)&&room&&t.room!==room)room='';
+  await saveBoard({...board,[field]:updated});
   close();toast(original?'Endringer lagret':'Bryter lagt til');
 }
 async function editMusic(){
   check(isOwner(),'Bare administrator kan endre musikkoppsettet.');
-  const rev=board.rev;
-  const fromPicker=screen==='list'&&picker;
-  sheet('musicLoading','Musikk','<p class="waiting">Henter høyttalere og Flows …</p>');
-  const options=profile?(fromPicker||await homey.catalog(profile)):music.demoCatalog;
+  const rev=board.rev,back=screen==='manage'?'manage':'settings';
+  sheet('musicLoading','Musikk','<p class="waiting">Henter høyttalere og Flows …</p>',back);
+  const options=profile?await homey.catalog(profile):music.demoCatalog;
   if(screen!=='musicLoading')return;
   check(rev===board.rev,'Oppsettet er endret. Åpne musikk på nytt.');
-  sheet('musicEdit','Musikk',music.editor(board.music,options,!profile));
+  sheet('musicEdit','Musikk',music.editor(board.music,options,!profile),back);
   musicDraft=music.mountEditor(board.music,options,discoverSonos);
 }
 function discoverSonos(speaker,query){
@@ -408,7 +471,7 @@ function playlists(){
   const native=music.hasSonos(board);
   check(native||board.music?.lists.length,'Ingen spillelister lagt til.');
   const body=native?music.sonosSheet(board,!profile):music.listSheet(board.music,lastList);
-  sheet('playlists','Spillelister',body+(isOwner()?button('musicEdit','Rediger musikk','edit','secondary'):''));
+  sheet('playlists','Spillelister',body);
   if(native)library=music.mountSonos(board.music,lastList,isOwner(),discoverSonos);
 }
 async function sonosChoice(key,pin){
@@ -485,6 +548,10 @@ async function submitForm(form){
     case 'connectForm':return tryConnection(data,form.dataset.role==='owner');
     case 'editForm':return saveEdit(data);
     case 'musicForm':return saveMusic(musicDraft(data));
+    case 'appearanceForm':{
+      const appearance={compact:data.get('style')==='compact',headings:data.has('headings')};
+      await saveBoard({...board,appearance});close();toast('Utseende lagret');return;
+    }
     case 'renameForm':{
       const name=data.get('name').trim();check(name,'Skriv inn et navn.');
       await saveBoard({...board,name});close();toast('Navn lagret');return;
@@ -496,7 +563,15 @@ async function dispatch(action,id,element){
   switch(action){
     case 'close':return close();
     case 'settings':return settings();
-    case 'musicEdit':return editMusic();
+    case 'appearance':{
+      check(isOwner(),'Bare administrator kan endre utseendet.');
+      return sheet('appearance','Appearance',sections.appearanceForm(board),'settings');
+    }
+    case 'editDevices':case 'editFlows':case 'editMoods':case 'musicEdit':{
+      guardDraft();
+      if(action==='musicEdit')return editMusic();
+      return selectItems(Object.keys(sections.actions).find(k=>sections.actions[k]===action));
+    }
     case 'musicRemove':{
       check(isOwner()&&board.rev===formRev,'Oppsettet er endret. Åpne musikk på nytt.');
       return sheet('musicRemove','Fjern musikk?', '<p>Spilleren fjernes fra dashboardet på begge telefonene. Flowene beholdes i Homey.</p>'+button('musicDelete','Fjern musikk','bin','danger')+button('close','Avbryt','','secondary'));
@@ -537,42 +612,41 @@ async function dispatch(action,id,element){
     case 'restore':resetMusic();board=music.withDemoMusic(demo());storeDemo(board);room='';close();render();toast('Demo nullstilt');return;
     case 'rename':return rename();
     case 'manage':return manage();
-    case 'edit':return edit(byId(id));
-    case 'add':return add();
-    case 'new':return edit();
+    case 'edit':guardDraft();check(byId(id),'Kortet finnes ikke lenger.');return edit(byId(id));
+    case 'new':guardDraft();check(!profile);return edit();
     case 'deviceInfo':return deviceInfo();
     case 'detail':return detail(byId(id));
-    case 'tab':{
-      picker.type=id;
-      dialog.querySelectorAll('[data-do="tab"]').forEach(b=>b.setAttribute('aria-pressed',String(id===b.dataset.id)));
-      $('#search').value='';return renderPicker();
-    }
-    case 'import':{
-      const added=picker.items.filter(x=>chosen.has(x.id)&&!byId(x.id));
-      check(added.length>0,'Velg en ny enhet eller Flow.');
-      room='';
-      await saveBoard({...board,tiles:[...board.tiles,...added]});
-      close();toast(added.length+' lagt til i felles oppsett');return;
+    case 'onlyChosen':picker.onlyChosen=!picker.onlyChosen;return renderPicker();
+    case 'clearSelection':picker.chosen.clear();picker.onlyChosen=false;return renderPicker();
+    case 'import':return saveSelection();
+    case 'expandSection':{
+      if(order.open.has(id))order.open.delete(id);else order.open.add(id);
+      renderOrder();
+      $('[data-do="expandSection"][data-id="'+id+'"]')?.focus({preventScroll:true});
+      return;
     }
     case 'up':
     case 'down':{
-      const n=order.findIndex(t=>t.id===id),step=action==='up'?-1:1;
-      let m=n+step;
-      while(order[m]&&shortcut(order[m])!==shortcut(order[n]))m+=step;
-      if(order[m]){
-        [order[n],order[m]]=[order[m],order[n]];renderOrder();
-        dialog.querySelector('[data-do="edit"][data-id="'+id+'"]')?.scrollIntoView({block:'nearest'});
-      }return;
+      const key=element.dataset.group;
+      sections.move(order,key,id,action==='up'?-1:1);
+      renderOrder();
+      const moved=$('[data-group="'+key+'"][data-id="'+id+'"]');
+      moved?.parentElement.scrollIntoView({block:'nearest'});
+      moved?.parentElement.querySelector('[data-do="'+action+'"]:enabled')?.focus({preventScroll:true});
+      return;
     }
     case 'order':{
-      await saveBoard({...board,tiles:order});close();toast('Rekkefølge lagret');return;
+      check(screen==='manage'&&formRev===board.rev,'Oppsettet er endret. Åpne redigering på nytt.');
+      await saveBoard(sections.applyOrder(board,order));close();toast('Rekkefølge lagret');return;
     }
     case 'remove':{
+      check(formRev===board.rev,'Oppsettet er endret. Åpne redigering på nytt.');
       const item=byId(target);check(item,'Kortet er fjernet.');
       return sheet('remove','Fjern '+item.name+'?','<p>Kortet forsvinner fra oppsettet. Det blir ikke slettet i Homey.</p>'+button('removeNow','Fjern kort','bin','danger')+button('close','Avbryt','','secondary'),'',target);
     }
     case 'removeNow':{
-      await saveBoard({...board,tiles:board.tiles.filter(x=>x.id!==target)});close();toast('Kort fjernet');return;
+      const field=byId(target)?.kind==='mood'?'moods':'tiles';
+      await saveBoard({...board,[field]:board[field].filter(x=>x.id!==target)});close();toast('Kort fjernet');return;
     }
     case 'room':{
       room=element.dataset.room;render();
@@ -622,8 +696,8 @@ dialog.addEventListener('input',e=>{
   if(e.target.id==='level')$('#amount').textContent=e.target.value+' %';
   if(e.target.id==='search')renderPicker();
   if(e.target.dataset.choice){
-    const id=e.target.dataset.choice;if(e.target.checked)chosen.add(id);else chosen.delete(id);
-    countPicked();
+    const id=e.target.dataset.choice;if(e.target.checked)picker.chosen.add(id);else picker.chosen.delete(id);
+    if(picker.onlyChosen)renderPicker();else countPicked();
   }
 });
 async function start(){

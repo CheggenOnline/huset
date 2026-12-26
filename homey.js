@@ -1,10 +1,19 @@
-import {discover,isSonos,playSelection} from './sonos.js?v=3';
+import {discover,isSonos,playSelection} from './sonos.js?v=4';
 
 // Only the panel definition is shared. Live values and keys are never written to the variable.
 export const variableName = 'Huset_Dashboard_v1';
 export const symbolNames = {pendant:'Taklys',bulb:'Lyspære',floor:'Gulvlampe',table:'Bordlampe',outdoor:'Utelys',power:'Bryter',plug:'Kontakt',tv:'TV',fan:'Vifte',coffee:'Kaffe',speaker:'Høyttaler',heat:'Varme',thermo:'Temperatur',sunrise:'Morgen',home:'Hjem',away:'Borte',movie:'Film',moon:'Natt',sun:'Dag',play:'Start'};
 export const lamp = tile => ['pendant','bulb','floor','table','outdoor'].includes(tile.icon) && tile.kind==='switch';
 export const shortcut = tile => ['flow','advancedflow'].includes(tile.kind);
+export const sectionIds=['flows','moods','music','devices'];
+export const moodTones={gold:'Gull',sunset:'Oransje',rose:'Rosa',violet:'Lilla',blue:'Blå',mint:'Grønn',ice:'Hvit',night:'Natt'};
+export function sectionOrder(input){
+  const sections=Array.isArray(input)?input.filter(id=>sectionIds.includes(id)):[];
+  return [...new Set([...sections,...sectionIds])];
+}
+export function appearance(input){
+  return {compact:input?.compact===true,headings:input?.headings!==false};
+}
 export const scenes = ['sunrise','home','away','movie','moon','sun','play','bulb','coffee','speaker','tv','power'];
 export const deviceIcons = Object.keys(symbolNames).slice(0,13);
 const variablePath = 'logic/variable';
@@ -62,11 +71,13 @@ async function request(c,path,method='GET',body,image=false){
       if([400,404].includes(res.status))throw Object.assign(new Error('Homey fant ikke et gyldig Sonos-valg ('+res.status+'). Oppdater listen og prøv igjen.'),{status:res.status});
     }
     if(res.status===403){
+      if(path.startsWith('moods/'))throw new Error(write?'Homey avviste valget. Sjekk «Still inn Moods» for denne telefonen.':'Kunne ikke hente Moods. Sjekk «Vis Moods» i Homey.');
       if(path.startsWith('logic/')&&write)throw new Error('Nøkkelen mangler skrivetilgang. Velg hovedvalget «Variabler» i Homey. «Vis variabler» gir kun lesetilgang.');
       const scope=path.startsWith('logic/')?'lese variabler':path.startsWith('flow/')?(write?'starte Flows':'lese Flows'):write?'styre enheter':'lese enheter';
       throw new Error('API-nøkkelen mangler tilgang til å '+scope+'.');
     }
     if(res.status===429)throw new Error('Homey er opptatt. Vent litt før du prøver igjen.');
+    if(res.status===404&&path.startsWith('moods/'))throw new Error(write?'Fant ikke denne stemningen i Homey. Velg Moods på nytt under Innstillinger.':'Denne Homey-en har ikke Moods tilgjengelig.');
     if(res.status===404&&path.startsWith('flow/')&&write)throw new Error('Fant ikke denne Flowen. Kontroller musikkoppsettet eller snarveien.');
     if(res.status===404)throw new Error('Fant ikke Homey, oppsettet eller enheten. Sjekk adressen og innstillingene.');
     if(!res.ok)throw new Error('Homey svarte med feil '+res.status+'. Sjekk rettighetene og tilkoblingen.');
@@ -134,11 +145,38 @@ function flowItems(data,advanced=false){
     return {id:(advanced?'a_':'f_')+x.id,kind:advanced?'advancedflow':'flow',name,icon:guessScene(name),room:'',confirm:true};
   });
 }
-export async function catalog(c) {
+// Derive a swatch without putting light states or device IDs in the shared mood list.
+function moodTone(mood){
+  const states=Object.values(mood.devices||{}).map(d=>d?.state).filter(Boolean);
+  const on=states.find(s=>s.onoff!==false&&s.dim!==0);
+  if(states.length&&!on)return 'night';
+  if(on&&on.light_mode!=='temperature'&&Number.isFinite(on.light_hue)&&on.light_saturation>0.1){
+    const hue=Math.round(on.light_hue*360);
+    if(hue<32)return 'sunset';
+    if(hue<65)return 'gold';
+    if(hue<170)return 'mint';
+    if(hue<245)return 'blue';
+    if(hue<300)return 'violet';
+    return 'rose';
+  }
+  if(Number.isFinite(on?.light_temperature))return on.light_temperature<.35?'ice':on.light_temperature>.8?'sunset':'gold';
+  const text=String(mood.preset||mood.name).toLowerCase();
+  return /natt|night|mørk/.test(text)?'night':/les|read|work|fokus/.test(text)?'ice':
+    /kveld|evening|sunset/.test(text)?'sunset':/film|cinema|movie/.test(text)?'violet':'gold';
+}
+export async function catalog(c,section='all') {
   check(c.owner,'Bare den som redigerer kan legge til enheter.');
+  if(section==='moods'){
+    const [raw,zones]=await Promise.all([request(c,'moods/mood'),request(c,'zones/zone').catch(()=>null)]);
+    const items=itemList(raw).map(m=>({id:'m_'+m.id,kind:'mood',name:String(m.name||'Mood').slice(0,60),
+      room:String(zones?.[m.zone]?.name||m.zoneName||'Hjem').slice(0,36),tone:moodTone(m),confirm:false}));
+    items.sort((a,b)=>(a.room+a.name).localeCompare(b.room+b.name,'nb'));
+    return {items,noZones:!zones};
+  }
+  const needDevices=section!=='flows',needFlows=section!=='devices';
   const [raw,zones,flows,advanced]=await Promise.all([
-    request(c,'devices/device'),request(c,'zones/zone').catch(()=>null),
-    request(c,'flow/flow').catch(()=>null),request(c,'flow/advancedflow').catch(()=>null)
+    needDevices?request(c,'devices/device'):{},needDevices?request(c,'zones/zone').catch(()=>null):{},
+    needFlows?request(c,'flow/flow').catch(()=>null):{},needFlows?request(c,'flow/advancedflow').catch(()=>null):{}
   ]);
   const items=[...devices(raw,zones),...flowItems(flows),...flowItems(advanced,true)];
   items.sort((a,b)=>(a.room+a.name).localeCompare(b.room+b.name,'nb'));
@@ -160,7 +198,16 @@ export function layout(input){
     ids.add(t.id);
     return {id:t.id,name:str(t.name,60),room:shortcut(t)?'':str(t.room,36),icon:t.icon,kind:t.kind,confirm:t.confirm===true};
   });
-  return {schema:1,name:str(input.name,24),rev:input.rev,tiles,...(input.music!=null?{music:musicLayout(input.music)}:{})};
+  const selected=input.moods??[];
+  check(Array.isArray(selected)&&selected.length<=150,'Velg inntil 150 Moods.');
+  const moods=selected.map(m=>{
+    check(m&&typeof m.id==='string'&&/^m_[a-zA-Z0-9_-]{1,100}$/.test(m.id)&&!ids.has(m.id),'Ugyldig Mood i oppsettet.');
+    ids.add(m.id);
+    return {id:m.id,kind:'mood',name:str(m.name,60),room:str(m.room,36),
+      tone:Object.hasOwn(moodTones,m.tone)?m.tone:'gold',confirm:m.confirm===true};
+  });
+  return {schema:1,name:str(input.name,24),rev:input.rev,tiles,moods,sections:sectionOrder(input.sections),
+    appearance:appearance(input.appearance),...(input.music!=null?{music:musicLayout(input.music)}:{})};
 }
 function parse(v){
   check(v?.name===variableName&&v.type==='string'&&typeof v.value==='string','Sjekk tekstvariabelen '+variableName+' i Homey.');
@@ -221,6 +268,10 @@ export async function save(c,board){
   return result;
 }
 export async function control(c,tile,value){
+  if(tile.kind==='mood'){
+    check(typeof tile.id==='string'&&/^m_[a-zA-Z0-9_-]{1,100}$/.test(tile.id),'Ugyldig Mood.');
+    return request(c,'moods/mood/'+tile.id.slice(2)+'/set','POST',{});
+  }
   check(validId.test(tile.id)&&tile.available!==false,'Enheten er ikke tilgjengelig.');
   const id=tile.id.slice(2);
   if(shortcut(tile)){

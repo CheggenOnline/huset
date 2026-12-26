@@ -1,4 +1,4 @@
-import {credentials,check} from './homey.js?v=3';
+import {credentials,check} from './homey.js?v=4';
 
 const prefix='webapps.huset.';
 export const ios=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
@@ -8,7 +8,10 @@ export const memorable=installed&&window.isSecureContext&&!!window.crypto?.subtl
 export function getDemo(){
   try{
     const saved=JSON.parse(localStorage.getItem(prefix+'demo'));
-    if(saved?.schema===1&&Array.isArray(saved.tiles)&&typeof saved.name==='string'&&saved.tiles.every(t=>t&&typeof t.id==='string'&&typeof t.name==='string'&&typeof t.room==='string'&&/^[a-zA-Z0-9_-]+$/.test(t.id)))return saved;
+    if(saved?.schema===1&&Array.isArray(saved.tiles)&&typeof saved.name==='string'&&saved.tiles.every(t=>t&&typeof t.id==='string'&&typeof t.name==='string'&&typeof t.room==='string'&&/^[a-zA-Z0-9_-]+$/.test(t.id))){
+      if(!Array.isArray(saved.moods))saved.moods=demoMoods();
+      return saved;
+    }
   }catch{}
   return demo();
 }
@@ -56,8 +59,12 @@ export async function recall(){
     return {...credentials(c.host,c.token,c.owner,c.nickname),variable:c.variable};
   }catch{throw new Error('Kunne ikke åpne den lokale nøkkelen. Koble til på nytt.')}
 }
+function demoMoods(){
+  return [['leselys','Leselys','Stue','ice'],['middag','Middag','Kjøkken','gold'],['kveld','Kveldssol','Stue','sunset'],['natt','Nattlys','Soverom','violet']]
+    .map(([id,name,room,tone])=>({id:'m_'+id,kind:'mood',name,room,tone,confirm:false}));
+}
 export function demo(){
-  return {schema:1,rev:1,name:'Huset',tiles:[
+  return {schema:1,rev:1,name:'Huset',moods:demoMoods(),tiles:[
     {id:'morning',name:'Morgen',kind:'flow',icon:'sunrise',room:''},
     {id:'away',name:'Borte',kind:'flow',icon:'away',room:''},
     {id:'movie',name:'Filmkveld',kind:'flow',icon:'movie',room:''},
@@ -77,9 +84,18 @@ export function demo(){
   ]};
 }
 export function runDemo(board,id){
+  const mood=board.moods?.find(m=>m.id===id);
   for(const tile of board.tiles){
     if(tile.kind!=='switch')continue;
+    if(mood){
+      if(tile.room===mood.room&&['pendant','bulb','floor','table'].includes(tile.icon)){
+        tile.on=true;
+        if(tile.dim!=null)tile.dim=({m_leselys:1,m_middag:.65,m_kveld:.25,m_natt:.12})[id]??.6;
+      }
+      continue;
+    }
     if(id==='morning'){tile.on=tile.room==='Kjøkken'||tile.id==='standing';if(tile.dim!=null)tile.dim=.8}
+    if(id==='a_demo'&&['bench','dining'].includes(tile.id))tile.on=true;
     if(id==='away'||id==='night'){tile.on=tile.id==='porch'||(id==='night'&&tile.id==='bed')}
     if(id==='movie'&&tile.room==='Stue'){tile.on=['screen','standing'].includes(tile.id);if(tile.on&&tile.dim!=null)tile.dim=.15}
   }

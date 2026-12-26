@@ -1,5 +1,5 @@
 import {icon} from './icons.js';
-import {check,cover,musicLayout,shortcut} from './homey.js?v=3';
+import {check,cover,musicLayout,shortcut} from './homey.js?v=4';
 
 const safe=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const paths={
@@ -51,7 +51,7 @@ export function demoCommand(b,key,id){
 
 const names={down:'Volum ned',up:'Volum opp',prev:'Forrige spor',toggle:'Spill av / pause',next:'Neste spor'};
 export const hasSonos=b=>!!(b.music?.speaker&&(b.music.sonos??b.media?.sonos));
-export function player(b,owner,offline,last){
+export function player(b,headings,offline,last){
   const m=b.music;
   if(!m)return '';
   const s=b.media;
@@ -69,14 +69,13 @@ export function player(b,owner,offline,last){
     return '<button type="button" data-do="'+(browse?'playlists':'musicCmd')+'" data-id="'+key+'" aria-label="'+label+'" title="'+label+'" '+
       (offline||(!ready&&!browse)?'disabled':'')+'>'+glyph(glyphName,key==='toggle'?26:23)+'</button>';
   };
-  return '<section class="music" aria-label="Musikk"><div class="sectionhead"><h2>'+safe(m.name)+'</h2>'+
-    (owner?'<button class="text" aria-label="Rediger musikk" data-do="musicEdit">'+icon('edit',18)+'Rediger</button>':'')+
-    '</div><div class="musicPanel"><div class="playerFace"><canvas class="coverGlow" hidden aria-hidden="true"></canvas>'+
+  return '<section class="music" data-section="music" aria-label="Musikk">'+(headings?'<h2>'+safe(m.name)+'</h2>':'')+
+    '<div class="musicPanel"><div class="playerFace"><canvas class="coverGlow" hidden aria-hidden="true"></canvas>'+
     '<div class="sleeve" aria-hidden="true"><div class="record"></div><canvas class="coverArt" hidden></canvas></div>'+
     '<div class="track"><div><strong title="'+safe(title)+'">'+safe(title)+'</strong><small>'+safe(detail)+'</small></div>'+
     '<div class="transport">'+control('prev')+control('toggle')+control('next')+'</div></div></div>'+
-    '<div class="audioBar"><button class="listOpen" data-do="'+(hasLists?'playlists':'musicEdit')+'" '+(!hasLists&&!owner?'disabled':'')+'>'+
-    glyph('lists',20)+'<span>'+(hasLists||!owner?'Spillelister':'Legg til liste')+'</span>'+icon('down',15)+'</button>'+
+    '<div class="audioBar">'+(hasLists?'<button class="listOpen" data-do="playlists">'+glyph('lists',20)+'<span>Spillelister</span>'+icon('down',15)+'</button>':
+      '<span class="speakerLabel">'+icon('speaker',18)+'<span>'+safe(s?.name||'Volum')+'</span></span>')+
     '<div class="volume">'+control('down')+(Number.isFinite(s?.volume)?'<output aria-label="Volum">'+s.volume+' %</output>':'<span class="volSep"></span>')+control('up')+'</div></div></div></section>';
 }
 function flowRows(lists,last){
@@ -130,7 +129,7 @@ export function editor(m,catalog,demo){
   }
   const flowSelect=key=>select(key,names[key],flows,m?.controls[key],['down','up'].includes(key)?'Velg Flow':'Bruk høyttaler hvis mulig');
   return '<form id="musicForm">'+(demo?'<p class="hint">Demomodus med eksempellister. Ingen ekte Flows startes.</p>':'')+
-    '<label class="field">Overskrift<input type="text" maxlength="28" required name="title" placeholder="For eksempel Kjøkken" value="'+safe(m?.name||'Musikk')+'"></label>'+
+    '<label class="field">Overskrift<input type="text" maxlength="28" name="title" placeholder="Musikk" value="'+safe(m?.name||'Musikk')+'"></label>'+
     select('speaker','Høyttaler i Homey',catalog.speakers,m?.speaker,'Ingen · bruk bare Flows')+
     '<p class="hint">Velg en høyttaler for låtinfo, omslag og avspillingsknapper der dette støttes.</p>'+
     '<section class="sonosSetup" hidden><label class="checkrow"><input type="checkbox" name="sonos"><span>Vis Sonos-lister og favoritter</span></label>'+
@@ -146,7 +145,7 @@ export function editor(m,catalog,demo){
     '<h3>Volum</h3><p class="hint">Hvert trykk starter valgt Flow én gang. Volumtrinnene bestemmes i Homey.</p>'+flowSelect('down')+flowSelect('up')+
     '<details class="overrides"><summary>Avspillingsknapper</summary><p class="hint">Velg en Flow for å overstyre en knapp, eller hvis høyttaleren mangler støtte. Midtknappen kan kobles til en Flow som veksler mellom avspilling og pause.</p>'+
     flowSelect('prev')+flowSelect('toggle')+flowSelect('next')+'</details>'+
-    '<p class="note">'+icon('info',19)+'<span>Alle med tilgang til Huset kan starte disse Flowene med ett trykk. Velg bare Flows for musikk.</span></p>'+
+    '<p class="note">'+icon('info',19)+'<span>Alle med tilgang til Huset kan starte disse Flowene med ett trykk. Fjern alle valg for å skjule musikkseksjonen.</span></p>'+
     '<div class="stickyActions"><button type="submit" class="primary">Lagre musikk</button></div></form>'+
     (m?'<button class="deleteLink" data-do="musicRemove">'+icon('bin',19)+'Fjern musikkseksjonen</button>':'');
 }
@@ -227,7 +226,8 @@ export function mountEditor(m,catalog,discover){
     check(entries.every(p=>p.name.trim()),'Gi alle spillelistene et navn.');
     const controls={};
     for(const key of Object.keys(names))if(data.get(key))controls[key]=data.get(key);
-    return musicLayout({name:data.get('title'),speaker:data.get('speaker'),sonos:data.has('sonos'),pins:m?.pins,lists:entries,controls});
+    if(!data.get('speaker')&&!entries.length&&!Object.keys(controls).length)return null;
+    return musicLayout({name:data.get('title').trim()||'Musikk',speaker:data.get('speaker'),sonos:data.has('sonos'),pins:m?.pins,lists:entries,controls});
   };
 }
 

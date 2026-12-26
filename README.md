@@ -6,7 +6,7 @@
 
 1. Åpne [Huset](https://cheggenonline.github.io/huset/) i Safari og velg **Del → Legg til på Hjem-skjerm**.
 2. Åpne Huset fra ikonet og velg **Koble til → Administrator**. Oppgi Homey-ID og en egen API-nøkkel for telefonen. Velg **Husk denne iPhonen** for å beholde tilkoblingen.
-3. Opprett det felles oppsettet og velg enheter. På en annen iPhone velger du **Medlem** og bruker samme Homey-ID med en egen nøkkel.
+3. Opprett det felles oppsettet og velg innhold under tannhjulet. På en annen iPhone velger du **Medlem** og bruker samme Homey-ID med en egen nøkkel.
 
 Opprett nøkler i [Homey Web App](https://my.homey.app/) under **Settings → API Keys**. Begge telefonene trenger tilgang til å vise og styre enheter og lese variabler. Administratoren må også kunne lagre oppsettet. Kryss av på hovedraden **Variables** (`homey.logic`) for skrivetilgang. **View Variables** alene gir bare lesetilgang. Tillat lesing av soner for å hente romnavn og velg Flow-tilganger hvis du bruker snarveier.
 
@@ -18,9 +18,27 @@ Hold nøkler og hjemmeopplysninger utenfor repoet. Andre sider på samme GitHub 
 
 Koden ble flyttet fra [webapps/huset](https://github.com/CheggenOnline/webapps/tree/71d5661712649ef8a8f939ef5e26667d85f7b87a/huset). Behold lagringsnavnene i `phone.js` og `homey.js` ved oppdateringer slik at gamle installasjoner kan finne sitt oppsett.
 
-## Enheter
+## Tilpass dashboardet
 
-Trykk hvor som helst på en bryterflis for å slå enheten av eller på. Gult ikon betyr at lyset er på. Andre enheter som er på, har blått ikon. Sensorer viser måleverdien. Bruk romfilteret til å skille mellom like navn. Under **Innstillinger → Enhetsdetaljer** finner du status og lysstyrke for dimbare lys. Eventuelle bekreftelser du har valgt per bryter gjelder fortsatt.
+Som administrator åpner du tannhjulet. Innhold, rekkefølge og utseende deles med begge telefonene.
+
+- **Rediger oppsett** viser alle fire seksjonene. Flytt hele seksjoner med pilene. Trykk på Flows, Enheter eller Moods for å flytte kortene i seksjonen. Trykk på Musikk for å redigere spilleren. Velg **Lagre rekkefølge** før du går videre.
+- **Flows**, **Enheter** og **Moods** har egne valglister. Kryss av eller fjern avkryssingen, og trykk **Lagre valg**. Bruk **Vis valgte** for å finne et kort og blyanten for å tilpasse det. **Fjern alle valg** tømmer den aktuelle seksjonen når du lagrer. Innholdet blir værende i Homey, og eventuelle koblinger til samme Flow under Musikk beholdes.
+- **Musikk** styrer spilleren, spillelistene og volumknappene. Du kan skjule spilleren ved å fjerne alle valg og lagre, eller ved å bruke **Fjern musikkseksjonen**.
+
+Tomme seksjoner skjules automatisk. Du finner dem fortsatt under tannhjulet, også hvis hele dashboardet er tomt.
+
+## Appearance
+
+Velg **Innstillinger → Appearance**. Standardflisene viser rom, status og en egen bryter. Trykk på resten av flisen for å se detaljer. Velger du **Kompakt**, slår ett trykk på flisen enheten av eller på. Fargen viser status, og sensorer viser måleverdien. Bruk romfilteret til å skille mellom like navn. Under **Enhetsdetaljer** kan du justere dimbare lys i begge visningene.
+
+Slå av **Vis overskrifter** for å skjule alle seksjonsnavn, inkludert den egendefinerte musikkoverskriften. Velg **Lagre utseende**.
+
+## Moods
+
+Administrator velger eksisterende stemninger fra Homey under **Innstillinger → Moods**. Trykk på en flis for å aktivere stemningen. Fargen er et kjennetegn du kan endre med blyanten. Den viser ikke om stemningen er aktiv.
+
+Administrator trenger **Vis Moods** for å hente listen. Hver telefon som skal aktivere stemninger trenger **Still inn Moods**. Huset bruker [Homeys egne funksjoner for Moods](https://athombv.github.io/node-homey-api/HomeyAPIV3Local.ManagerMoods.html). Appen lagrer kun flisens ID, navn, rom, farge og innstillinger for bekreftelse.
 
 ## Sonos gjennom Homey
 
