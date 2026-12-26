@@ -625,3 +625,163 @@ legend{padding:0 0 7px}
  .sectionRow button:first-child{gap:7px}
  .sectionRow button:first-child>b{width:30px;height:32px}
 }
+
+/* Layout and block-specific sizes */
+.sectionTypes label:last-of-type:nth-of-type(odd){grid-column:1/-1}
+.sectionTypes label:last-child span{height:52px}
+.blockActions{display:grid;grid-template-columns:1fr 1fr;align-items:center;border-top:1px solid var(--line)}
+.blockActions .editSection,.blockActions .deleteSection{border:0;border-radius:0 0 0 17px;color:#a2cfff;gap:7px;font-size:.92rem}
+.blockActions .deleteSection{color:#ffb5ac;border-radius:0 0 17px 0;border-left:1px solid var(--line)}
+#sectionForm .sizeField,.sizeField{margin:12px 0 16px}
+#houseSettings .field:first-child{margin-top:3px}
+[data-size=compact] .sceneList,[data-size=compact] .moodGrid{gap:8px}
+[data-size=compact] .sceneList .scene,[data-size=compact] .moodCard{min-height:51px;gap:8px;padding:7px 10px;border-radius:14px;flex-direction:row;justify-content:flex-start;text-align:left}
+[data-size=compact] .scene span,[data-size=compact] .moodDot{height:26px;width:26px}
+[data-size=compact] .scene svg{width:17px;height:17px}
+[data-size=compact] .scene strong,[data-size=compact] .moodCard strong{font-size:.9rem}
+[data-size=compact] .moodCard small{display:none}
+[data-size=compact] .track strong{font-size:1rem;-webkit-line-clamp:1}
+[data-size=compact] .track{gap:4px}
+[data-size=compact] .sleeve{flex-basis:clamp(56px,20vw,74px)}
+[data-size=compact] .playerFace{gap:10px;padding:7px 10px}
+[data-size=compact] .audioBar{padding-block:2px}
+[data-size=compact] .track small{margin-top:1px}
+[data-size=large] .tiles.standard,[data-size=large] .sceneList,[data-size=large] .moodGrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+[data-size=large] .classicTile{min-height:174px}
+[data-size=large] .sceneList .scene,[data-size=large] .moodCard{min-height:98px;gap:13px;padding:14px}
+[data-size=large] :is(.scene,.moodCard,.classicTile) strong{font-size:1.12rem}
+[data-size=large] .sleeve{flex-basis:min(42%,158px)}
+[data-size=large] .playerFace{padding:17px 14px}
+[data-size=large] .track{gap:15px}
+[data-size=large] .track strong{font-size:1.22rem}
+[data-size=large] .track small{font-size:1rem}
+@media(max-width:960px){
+  [data-size=large] .tiles.standard,[data-size=large] .sceneList,[data-size=large] .moodGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  [data-size=compact] .sceneList{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:750px){
+  [data-size=compact] .sceneList{grid-template-columns:repeat(2,minmax(0,1fr))}
+  [data-size=large] .moodGrid,[data-size=large] .tiles.standard{grid-template-columns:1fr}
+  [data-size=large] .classicTile{min-height:108px}
+  [data-size=large] .classicTile .detail{padding:18px 73px 18px 18px;align-items:center;flex-direction:row;justify-content:flex-start;gap:14px}
+  [data-size=large] .classicTile .caption{min-width:0;flex:1}
+  [data-size=large] .classicTile .subline{flex-wrap:wrap;font-size:.94rem}
+  [data-size=large] .classicTile .switch,[data-size=large] .classicTile :is(.pressMark,.reading){top:50%;translate:0 -50%}
+  [data-size=large] .sceneList .scene{flex-direction:column;justify-content:center;gap:8px;min-height:115px}
+  [data-size=large] .sceneList .scene strong{flex:0;text-align:center}
+  [data-size=large] .moodCard{min-height:82px;padding-inline:20px}
+  [data-size=large] .moodCard .moodDot{width:45px;height:45px}
+  [data-size=large] .track strong{font-size:1.1rem}
+}
+@media(max-width:390px){
+  [data-size=large] .sleeve{flex-basis:38%}
+  [data-size=large] .playerFace{padding:16px 8px;gap:7px}
+}
+
+/* Floor plan editor */
+#floorEditor{margin-top:20px;padding-top:14px;border-top:1px solid var(--line)}
+.floorRow,.floorTools,.uploadPlan,.placeHint,.roomHeading{display:flex;gap:10px;align-items:center}
+.floorRow select{min-width:0;flex:1;margin:0}
+.floorRow button,.floorTools button{flex:none;font-size:.88rem}
+.floorRow+.field{margin:14px 0}
+.floorTools{justify-content:space-between}
+.floorTools .removePlan{color:#ffb4ae}
+.uploadPlan{position:relative;isolation:isolate;justify-content:center;text-align:center;min-height:88px;font-weight:560;color:#abd1ff;flex:1;border:1px dashed #8ec3ff88;border-radius:15px;background:#8ec3ff0c}
+.uploadPlan input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.uploadPlan:focus-within{outline:2px solid var(--blue)}
+.uploadPlan.replacePlan{justify-content:flex-start;min-height:44px;font-size:.89rem;background:none;border:0;gap:7px}
+.uploadPlan.replacePlan svg{width:17px}
+.samplePlan{width:100%;margin-top:6px}
+.planPrivacy{margin:12px 0 6px}
+.placeHint{margin:17px 0 10px;font-size:.9rem;font-weight:550;line-height:1.3!important;color:#b7d8ff!important;scroll-margin-top:75px}
+.markPlan{position:relative;border-radius:12px;background:#f7f9fb;margin:6px 0 14px;isolation:isolate}
+.markPlan [data-plan=point]{display:block;width:100%;min-width:0;min-height:0;cursor:crosshair;overflow:hidden;border-radius:inherit}
+.markPlan [data-plan=point]:active,.markPlan .editPin:active{transform:none}
+.markPlan canvas{display:block;width:100%;max-height:52dvh;object-fit:fill;height:auto;border-radius:inherit}
+.markPlan:has(canvas){width:fit-content;max-width:100%;margin-inline:auto}
+.markPlan .editPin{position:absolute;translate:-50% -50%;min-width:34px;min-height:34px}
+.editPin span,.roomList b{height:26px;width:26px;border-radius:50%;display:grid;place-items:center;font-weight:650;font-size:.86rem;background:#294b72;color:#cff0ff;flex:none}
+.editPin span{background:#1453a1;color:white;border:2px solid #fff;box-shadow:0 2px 6px #0c142a55}
+.roomList{margin-bottom:5px}
+.roomList .menu,.sensorPicks .pickrow{padding:10px 12px;gap:11px}
+.roomList small,.sensorPicks small{font-size:.83rem}
+#houseForm:has(#houseSettings[hidden]) #floorEditor{border:none;margin:0;padding:0}
+.roomHeading button{justify-content:start;text-align:left;overflow-wrap:anywhere}
+.sensorPicks{max-height:33dvh;overflow-y:auto;overscroll-behavior:contain}
+.sensorPicks b{max-width:32%;font-size:.9rem;font-weight:530;overflow-wrap:anywhere;color:#b5dcff}
+.sensorPicks .pickrow:has(:checked){background:#88bdff13}
+.planConfirm:not(:empty){margin-top:6px;padding:15px;background:#101b2a;border-radius:14px}
+.planConfirm p{margin-bottom:0;overflow-wrap:anywhere}
+#houseForm [type=submit],#houseForm [data-plan=done]{margin-top:8px}
+#houseForm .stickyActions{margin-top:8px}
+.busy #houseForm{pointer-events:none}
+
+/* House overview */
+.houseView{background:linear-gradient(145deg,#23364d,#162338 74%);border:1px solid #ccdeff23;border-radius:var(--radius);overflow:hidden;box-shadow:0 6px 23px #0002}
+.planTop,.levelSelect,.planModes,.cameraBar,.cameraBar label,.roomName,.roomStats{display:flex;align-items:center}
+.planTop{padding:9px 5px 4px 15px;gap:6px}
+.levelSelect{flex:1;gap:9px;min-width:0}
+.levelSelect>svg,.roomName>svg{color:var(--blue)}
+.levelSelect strong{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.houseView select{font-size:1rem;text-overflow:ellipsis;min-width:0;cursor:pointer;background:transparent;border:0;line-height:1.26;height:44px;padding:0;margin:0;color:#f1f6ff;font-weight:580}
+.houseView option{background:#17263b;color:white}
+.levelSelect select{width:auto;max-width:calc(100% - 30px)}
+.planModes{padding:3px;gap:2px;border-radius:13px;background:#101c30db}
+.planModes button{color:#a7bbd3;min-height:36px;font-size:.89rem;border-radius:10px}
+.planModes button[aria-pressed=true]{color:white;background:#3b5574;box-shadow:0 2px 3px #0002}
+.fullPlan{color:#c5daf6}
+.planStage{position:relative;isolation:isolate;overflow:hidden;touch-action:pan-y pinch-zoom;cursor:grab;user-select:none;-webkit-user-select:none;background:radial-gradient(ellipse at center,#2a4661,transparent 70%),radial-gradient(circle,#bedcff19 .8px,transparent 1px);background-size:100% 100%,17px 17px;height:clamp(245px,71vw,390px)}
+.planStage:active{cursor:grabbing}
+.planStage:focus-visible{outline:2px solid #9bc9ff;outline-offset:-3px}
+[data-size=compact] .planStage{height:clamp(180px,53vw,260px)}
+[data-size=large] .planStage{height:clamp(310px,89vw,520px)}
+.planStage canvas{display:block;width:100%;height:100%}
+.planStage .roomPin{position:absolute;visibility:hidden;flex-direction:column;gap:1px;line-height:1.1;min-height:36px;max-width:108px;min-width:54px;padding:5px 8px;border-radius:11px;color:#f6faff;background:#152941f5;border:1px solid #c3e1ff8c;box-shadow:0 3px 8px #08142247;font-size:.73rem}
+.roomPin span,.roomPin strong{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:100%;letter-spacing:-.012em}
+.roomPin strong{font-size:.89rem;font-variant-numeric:tabular-nums;margin-top:1px}
+.roomPin[aria-pressed=true]{background:#ffda94;color:#32230b;border-color:#fff3cc;z-index:2}
+.cameraBar{justify-content:flex-end;color:#bcd8fb;padding:0 8px 1px 15px;gap:1px}
+.cameraBar small,.cameraBar label{margin-right:auto;font-size:.82rem;color:#b6c7d9}
+.cameraBar label{gap:8px;min-width:0}
+.cameraBar input{height:36px;max-width:115px;min-width:0;accent-color:var(--blue)}
+.cameraBar button{color:#bcd8fb}
+.cameraBar button:active{background:#bbd7fe14;border-radius:24px}
+.flat .cameraBar{display:none}
+.flat .planStage{cursor:default}
+.roomStats{border-top:1px solid var(--line);padding:10px 14px;background:#0c182e56;flex-wrap:wrap;justify-content:space-between;gap:6px 14px}
+.roomName{gap:6px;min-width:0;max-width:100%}
+.roomName select{width:auto;max-width:calc(100% - 23px);font-size:.95rem}
+.roomValues{display:flex;gap:10px 17px;align-items:stretch;flex-wrap:wrap;max-width:100%}
+.measurement{max-width:100%}
+.measurement small,.measurement strong{display:block;font-size:.76rem;overflow-wrap:anywhere;color:#b2c3d8}
+.measurement strong{font-size:.97rem;color:#f5f9ff;font-variant-numeric:tabular-nums;margin:2px 0}
+dialog:has(.enlarged){width:min(1060px,100vw);max-height:96dvh;--pad:14px}
+.enlarged .planStage{height:clamp(230px,52dvh,690px)}
+.enlarged .planTop{padding-right:13px}
+.enlarged .roomPin{font-size:.8rem;max-width:138px;min-height:42px}
+.enlarged .roomPin strong{font-size:1rem}
+@media(max-width:480px){
+  .enlarged{margin-inline:-9px}
+  .planTop{padding-left:12px;gap:2px}
+  .levelSelect{gap:5px}
+  .levelSelect select,.levelSelect strong{font-size:.95rem}
+  .roomStats{gap:2px 13px;padding-block:6px 12px}
+  .roomValues{gap:10px 15px}
+  .roomPin{max-width:88px}
+}
+@media(max-width:363px){
+  .floorRow,.floorTools{gap:5px}
+  .floorTools button,.uploadPlan.replacePlan{font-size:.81rem;gap:4px}
+  .roomStats{padding-inline:10px}
+  .roomValues{column-gap:11px}
+  .planTop .levelSelect svg{display:none}
+  .planTop .levelSelect select{max-width:100%}
+}
+.zoomTools{display:flex;gap:3px;align-items:center;justify-content:center;margin:0 auto 4px}
+.zoomTools output{font-weight:550;min-width:56px;text-align:center;font-variant-numeric:tabular-nums;font-size:.89rem}
+.zoomTools button{background:#c0dbff10;color:var(--blue);border-radius:14px;font-size:1.3rem}
+.zoomed .planStage{touch-action:none;cursor:move}
+.enlarged .planStage{height:clamp(195px,43dvh,560px)}
+@media(orientation:landscape) and (max-height:550px){
+  .enlarged .planStage{height:64dvh}
+}

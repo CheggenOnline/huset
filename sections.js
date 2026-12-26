@@ -1,21 +1,27 @@
 import {icon} from './icons.js';
-import {appearance,shortcut,moodTones,sectionNames} from './homey.js?v=8';
+import {appearance,shortcut,moodTones,sectionNames,tileSizes,sizeFor} from './homey.js?v=9';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 export const names=sectionNames;
-export const symbols={devices:'devices',flows:'play',music:'speaker',moods:'sunrise'};
+export const symbols={devices:'devices',flows:'play',music:'speaker',moods:'sunrise',house:'home'};
 export function newForm(){
   return '<form id="sectionForm"><fieldset class="sectionTypes"><legend>Type seksjon</legend>'+
-    ['devices','flows','moods','music'].map(type=>'<label><input type="radio" name="type" value="'+type+'" required '+
+    Object.keys(names).map(type=>'<label><input type="radio" name="type" value="'+type+'" required '+
       (type==='devices'?'checked':'')+'><span>'+icon(symbols[type],22)+names[type]+'</span></label>').join('')+
     '</fieldset><label class="field">Navn på seksjonen<input name="name" type="text" required maxlength="40" placeholder="For eksempel Stue"></label>'+
-    '<button type="submit" class="primary">Legg til seksjon</button></form>';
+    sizeField({})+'<button type="submit" class="primary">Legg til seksjon</button></form>';
+}
+export function sizeField(block){
+  const choices={...((!block.type||block.type==='devices')?{'':'Følg standardvalget'}:{}),...tileSizes};
+  const current=block.size||(Object.hasOwn(choices,'')?'':'standard');
+  return '<label class="field sizeField">Flisstørrelse<select name="size">'+Object.entries(choices).map(([k,v])=>
+    '<option value="'+k+'" '+(k===current?'selected':'')+'>'+v+'</option>').join('')+'</select></label>';
 }
 export function nameField(block){
   return '<label class="field">Navn på seksjonen<input type="text" name="sectionName" maxlength="40" required value="'+esc(block.name)+'"></label>';
 }
 export function removeButton(){
-  return '<button type="button" class="deleteLink" data-do="removeSection">'+icon('bin',18)+'Fjern seksjon</button>';
+  return '<button type="button" class="deleteLink" data-do="removeSection">'+icon('bin',18)+'Slett seksjon</button>';
 }
 export function moodDot(tone){
   return '<b class="moodDot tone-'+(Object.hasOwn(moodTones,tone)?tone:'gold')+'" aria-hidden="true"></b>';
@@ -35,14 +41,14 @@ export function appearanceForm(board){
     '<span class="stylePreview" aria-hidden="true">'+visual+'</span>'+
     '<span class="styleLabel">'+label+icon('check',17)+'</span></label>';
   const lamp='<b>'+icon('pendant',20)+'</b>';
-  return '<form id="appearanceForm"><fieldset><legend>Enhetsfliser</legend><div class="styleOptions">'+
+  return '<form id="appearanceForm"><fieldset><legend>Standard for enhetsfliser</legend><div class="styleOptions">'+
     choice('standard','Standard',!compact,'<span class="classicSample">'+lamp+'<i></i><strong>Taklys</strong><small>Stue · 75 %</small></span>')+
     choice('compact','Kompakt',compact,'<span class="compactSample">'+lamp+'<strong>Taklys</strong></span><span class="compactSample dimSample"><b>'+icon('bulb',20)+'</b><strong>Benkelys</strong></span>')+
     '</div></fieldset><div class="menugroup"><label class="headingOption"><span>Vis overskrifter<small>Navn på seksjonene i dashboardet</small></span>'+
     '<input type="checkbox" role="switch" aria-label="Vis overskrifter" name="headings" '+(headings?'checked':'')+'></label>'+
     '<label class="headingOption"><span>Vis velkomstseksjon<small>Hilsen, værvarsel og dato</small></span>'+
     '<input type="checkbox" role="switch" aria-label="Vis velkomstseksjon" name="welcome" '+(welcome?'checked':'')+'></label></div>'+
-    '<p class="hint">Utseendet gjelder begge telefonene.</p><button type="submit" class="primary">Lagre utseende</button></form>';
+    '<p class="hint">Velg en annen flisstørrelse for den enkelte seksjonen under «Rediger oppsett». Valgene gjelder begge telefonene.</p><button type="submit" class="primary">Lagre utseende</button></form>';
 }
 function itemSymbol(t){
   return t.kind==='mood'?moodDot(t.tone):icon(t.icon,21);
@@ -56,10 +62,11 @@ export function selection(block,catalog){
   const source=new Map(catalog.items.map(t=>[t.id,t]));
   const selected=new Set(saved.map(t=>t.id));
   const items=[...saved,...catalog.items.filter(t=>!selected.has(t.id))];
-  return {id:block.id,key:block.type,name:block.name,title:block.name,items,source,original:selected,chosen:new Set(selected),onlyChosen:false};
+  const size=block.size||(block.type==='devices'?'':'standard');
+  return {size,originalSize:size,id:block.id,key:block.type,name:block.name,title:block.name,items,source,original:selected,chosen:new Set(selected),onlyChosen:false};
 }
 export function selectionChanged(p){
-  return p.name!==p.title.trim()||p.chosen.size!==p.original.size||[...p.chosen].some(id=>!p.original.has(id));
+  return p.size!==p.originalSize||p.name!==p.title.trim()||p.chosen.size!==p.original.size||[...p.chosen].some(id=>!p.original.has(id));
 }
 export function pickerRows(p,query){
   const q=query.trim().toLocaleLowerCase('nb');
@@ -110,11 +117,11 @@ export function orderRows(board,order){
     const b=blocks.get(key),ids=order.ids[key];
     if(!b)return '';
     const name=esc(b.name),count=ids.length,expanded=order.open.has(key);
-    const info=b.music?b.media?.name||'Spillelister og Flows':count?count+' valgt':'Tom · skjult';
+    const info=b.floors?.length?b.floors.length+(b.floors.length===1?' etasje':' etasjer'):b.music?b.media?.name||'Spillelister og Flows':count?count+' valgt':'Tom · skjult';
     const action=count?'expandSection':'editSection';
     const heading='<div class="orderRow sectionRow"><button type="button" data-do="'+action+'" data-id="'+key+'" '+
       (count?'aria-expanded="'+expanded+'" aria-controls="children-'+key+'"':'')+'><b>'+icon(symbols[b.type],20)+'</b><span><strong id="sectionName-'+key+'">'+name+
-      '</strong><small>'+esc((b.name===names[b.type]?'':names[b.type]+' · ')+info)+'</small></span>'+(count?icon(expanded?'up':'down',16):'')+'</button>'+
+      '</strong><small>'+esc((b.name===names[b.type]?'':names[b.type]+' · ')+info+' · '+tileSizes[sizeFor(b,board.appearance)])+'</small></span>'+(count?icon(expanded?'up':'down',16):'')+'</button>'+
       arrows('sections',order.sections,key,'seksjonen '+b.name)+'</div>';
     const byId=new Map((b.items||[]).map(t=>[t.id,t]));
     const children=count?'<div id="children-'+key+'" class="childRows" '+(expanded?'':'hidden')+'>'+ids.map(id=>{
@@ -124,6 +131,7 @@ export function orderRows(board,order){
         '<span>'+esc(t.name)+'<small>'+esc(subtitle(t))+'</small></span></button>'+arrows(key,ids,id,t.name)+'</div>';
     }).join('')+'</div>':'';
     return '<div class="orderBlock menugroup" data-block="'+key+'">'+heading+children+
-      '<button class="editSection" type="button" data-do="editSection" data-id="'+key+'" aria-describedby="sectionName-'+key+'">'+icon('edit',16)+'Rediger</button></div>';
+      '<div class="blockActions"><button class="editSection" type="button" data-do="editSection" data-id="'+key+'" aria-describedby="sectionName-'+key+'">'+icon('edit',16)+'Rediger</button>'+
+      '<button type="button" class="deleteSection" data-do="removeSection" aria-describedby="sectionName-'+key+'">'+icon('bin',16)+'Slett</button></div></div>';
   }).join('');
 }

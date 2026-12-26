@@ -30,25 +30,39 @@ Koden ble flyttet fra [webapps/huset](https://github.com/CheggenOnline/webapps/t
 
 Som administrator åpner du **Innstillinger → Rediger oppsett**. Oppsettet er felles for begge telefonene.
 
-1. Trykk **Legg til seksjon** øverst. Velg **Enheter**, **Flows**, **Moods** eller **Musikk**, skriv et navn og trykk **Legg til seksjon**. Den nye blokken legges nederst i oppsettet.
+1. Trykk **Legg til seksjon** øverst. Velg **Enheter**, **Flows**, **Moods**, **Musikk** eller **Oversikt hus**, skriv et navn og trykk **Legg til seksjon**. Den nye blokken legges nederst i oppsettet.
 2. Trykk **Rediger** på blokken. Endre eventuelt navnet og velg innhold. For enheter, Flows og Moods kan du søke, bruke **Vis valgte** eller **Fjern alle valg** og trykke **Lagre valg**. Blyanten lar deg tilpasse et lagret kort. For musikk velger du høyttaler, spillelister og knapper og trykker **Lagre musikk**.
 3. Flytt seksjonene med pilene. Trykk på navnet til en seksjon med kort for å endre rekkefølgen på kortene. Velg **Lagre rekkefølge** når du er ferdig. Spillelister flyttes under **Rediger** i den enkelte musikkseksjonen.
 
 Du kan ha flere seksjoner av samme type. Et lys kan for eksempel vises i både «Stue» og «Favoritter». Lysstatusen er felles, mens kortnavn, symbol og plassering kan være forskjellige. Hver musikkseksjon har egne høyttalervalg, spillelister, festede Sonos-valg og knappekoblinger.
 
-Tomme seksjoner vises bare under **Rediger oppsett**. Du kan fylle dem senere. **Rediger → Fjern seksjon** ber om bekreftelse før blokken fjernes fra begge telefonene. Kort i andre seksjoner og innholdet i Homey beholdes.
+Tomme seksjoner vises bare under **Rediger oppsett**. Du kan fylle dem senere. Trykk **Slett** ved siden av **Rediger** og bekreft for å fjerne blokken fra begge telefonene. Kort i andre seksjoner og innholdet i Homey beholdes.
+
+Velg **Flisstørrelse** når du lager eller redigerer en seksjon. **Kompakt**, **Standard** og **Stor** gjelder bare den blokken. For enheter kan du også velge **Følg standardvalget**, som følger **Appearance**. Store enhetsfliser bruker hele bredden på iPhone.
+
+## Oversikt hus
+
+1. Velg **Innstillinger → Rediger oppsett → Legg til seksjon → Oversikt hus**. Gi seksjonen et navn og trykk **Legg til seksjon**.
+2. Trykk **Rediger** på den nye blokken. Gi etasjen et navn og velg **Last opp plantegning**. Bruk helst en rett tegning med mørke vegger på hvit bakgrunn, i PNG eller JPEG. Et skjermbilde av én etasje fungerer hvis tegningen ligger i en PDF. I demoen kan du også velge **Prøv eksempel med fire rom**.
+3. Trykk på tegningen der et rom skal markeres. Skriv navnet, velg målinger fra Homey og trykk **Ferdig med rom**. Når du har valgt flere målinger, velger du den viktigste under **Vis på kartet**. Trykk på en eksisterende markør for å endre navnet, velge andre sensorer eller flytte markøren.
+4. Gjenta med **Legg til etasje** for flere etasjer. Avslutt med **Lagre husoversikt**. Å bytte tegning beholder markørenes relative plassering. Sjekk dem før lagring.
+5. Velg etasje øverst på flisen. Dra sidelengs for å rotere i 3D. Trykk på et rom eller velg det fra listen under tegningen for å se målingene. Forstørr med knappen oppe til høyre for å se sensornavn, justere vinkelen eller zoome. Når kartet er zoomet inn, flytter du det ved å dra og roterer med pilene.
+
+Telefonen lager en forenklet strektegning og gir lange vannrette og loddrette streker høyde. Det gir en omtrentlig visning, særlig ved skrå vegger, møbler eller tekst. **2D** viser strektegningen sett ovenfra. Verdier hentes fra de valgte enhetene sammen med vanlig status. En strek i feltet betyr at målingen mangler.
+
+Fjern adresse og annen privat tekst før opplasting. Huset behandler bildet i nettleseren. En forenklet tegning, etasje- og romnavn, markører og sensorreferanser lagres i den delte Homey-variabelen. Alle med lesetilgang til den variabelen kan hente dette. Originalfilen, bildeinformasjon og måleverdier sendes ikke til GitHub eller lagres i variabelen. I demomodus lagres oppsettet bare lokalt. Hvis oppsettet blir for stort, beskjær tegningene eller bruk tegninger med færre detaljer.
 
 ### Ved oppdatering
 
-Åpne den oppdaterte versjonen på begge telefonene. Huset leser de eksisterende seksjonene i samme rekkefølge. Når oppsettet krever flere eller egendefinerte seksjoner, lagres det i nytt format i den samme Homey-variabelen. En eldre versjon kan ikke lese eller overskrive dette formatet. Lukk og åpne appen på nytt hvis en telefon fortsatt viser den gamle menyen.
+Åpne den oppdaterte versjonen på begge telefonene. Huset leser de eksisterende seksjonene i samme rekkefølge. Når oppsettet krever flere seksjoner, egne størrelser eller en husoversikt, lagres det i nytt format i den samme Homey-variabelen. En eldre versjon kan ikke lese eller overskrive dette formatet. Lukk og åpne appen på nytt hvis en telefon fortsatt viser den gamle menyen.
 
 ### Virtuelle trykknapper
 
-Velg **Rediger** på en enhetsseksjon under **Rediger oppsett**, søk etter knappens navn og velg **Lagre valg**. En trykknapp har ingen av/på-status. I begge flisvisningene sender et trykk på flisen én aktivering til Homey. Du kan slå på **Be om bekreftelse før bruk** med blyanten i enhetslisten. Huset viser knapper som Homey lar deg aktivere og som har en entydig knappfunksjon.
+Velg **Rediger** på en enhetsseksjon under **Rediger oppsett**, søk etter knappens navn og velg **Lagre valg**. En trykknapp har ingen av/på-status. Ett trykk sender én aktivering til Homey i alle størrelser. Du kan slå på **Be om bekreftelse før bruk** med blyanten i enhetslisten. Huset viser knapper som Homey lar deg aktivere og som har en entydig knappfunksjon.
 
 ## Appearance
 
-Velg **Innstillinger → Appearance**. Standardflisene viser rom, status og en egen bryter. Trykk på resten av flisen for å se detaljer. Velger du **Kompakt**, slår ett trykk på flisen enheten av eller på. Fargen viser status, og sensorer viser måleverdien. Bruk romfilteret til å skille mellom like navn. Under **Enhetsdetaljer** kan du justere dimbare lys i begge visningene.
+Velg **Innstillinger → Appearance** for å endre standardvalget for enhetsseksjoner uten egen størrelse. Standardflisene viser rom, status og en egen bryter. Trykk på resten av flisen for å se detaljer. Velger du **Kompakt**, slår ett trykk på flisen enheten av eller på. Fargen viser status, og sensorer viser måleverdien. Bruk romfilteret til å skille mellom like navn. Under **Enhetsdetaljer** kan du justere dimbare lys uansett flisstørrelse.
 
 Slå av **Vis overskrifter** for å skjule alle seksjonsnavn, inkludert den egendefinerte musikkoverskriften. Slå av **Vis velkomstseksjon** for å skjule hilsen, dato og værvarsel. Da stopper også oppdateringene av værvarselet. Du kan fortsatt bruke tannhjulet øverst. Velg **Lagre utseende** for å lagre valgene på begge telefonene.
 

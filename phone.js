@@ -1,4 +1,6 @@
-import {credentials,check,lamp,validBlockId} from './homey.js?v=8';
+import {credentials,check,lamp,validBlockId} from './homey.js?v=9';
+
+import {cleanFloors} from './house-model.js?v=9';
 
 const prefix='webapps.huset.';
 export const ios=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
@@ -10,7 +12,7 @@ export function getDemo(){
     const saved=JSON.parse(localStorage.getItem(prefix+'demo'));
     if(saved?.schema===2&&Array.isArray(saved.blocks)&&saved.blocks.every(b=>
       b&&validBlockId(b.id,b.type)&&typeof b.name==='string'&&
-      (b.type==='music'||Array.isArray(b.items)&&b.items.every(t=>t&&typeof t.id==='string'&&/^[a-zA-Z0-9_-]+$/.test(t.id)))))return saved;
+      (b.type==='music'||(b.type==='house'&&cleanFloors(b.floors))||Array.isArray(b.items)&&b.items.every(t=>t&&typeof t.id==='string'&&/^[a-zA-Z0-9_-]+$/.test(t.id)))))return saved;
     if(saved?.schema===1&&Array.isArray(saved.tiles)&&typeof saved.name==='string'&&saved.tiles.every(t=>t&&typeof t.id==='string'&&typeof t.name==='string'&&typeof t.room==='string'&&/^[a-zA-Z0-9_-]+$/.test(t.id))){
       if(!Array.isArray(saved.moods))saved.moods=demoMoods();
       return saved;

@@ -1,5 +1,7 @@
 import {discover,isSonos,playSelection,prepareGroup,groupVolumeCommand} from './sonos.js?v=7';
 
+import {cleanFloors,readings,liveHouse} from './house-model.js?v=9';
+
 // Only the panel definition is shared. Live values and keys are never written to the variable.
 export const variableName = 'Huset_Dashboard_v1';
 export const symbolNames = {pendant:'Taklys',bulb:'Lyspære',floor:'Gulvlampe',table:'Bordlampe',outdoor:'Utelys',power:'Bryter',plug:'Kontakt',tv:'TV',fan:'Vifte',coffee:'Kaffe',speaker:'Høyttaler',heat:'Varme',thermo:'Temperatur',sunrise:'Morgen',home:'Hjem',away:'Borte',movie:'Film',moon:'Natt',sun:'Dag',play:'Start'};
@@ -84,6 +86,7 @@ async function request(c,path,method='GET',body,image=false,group=false){
       const scope=path.startsWith('logic/')?'lese variabler':path.startsWith('flow/')?(write?'starte Flows':'lese Flows'):write?'styre enheter':'lese enheter';
       throw new Error('API-nøkkelen mangler tilgang til å '+scope+'.');
     }
+    if(res.status===413&&path.startsWith('logic/'))throw new Error('Homey avviste størrelsen på oppsettet. Prøv et utsnitt med mindre detaljer.');
     if(res.status===429)throw new Error('Homey er opptatt. Vent litt før du prøver igjen.');
     if(res.status===404&&path.startsWith('moods/'))throw new Error(write?'Fant ikke denne stemningen i Homey. Velg Moods på nytt i Rediger oppsett.':'Denne Homey-en har ikke Moods tilgjengelig.');
     if(res.status===404&&path.startsWith('flow/')&&write)throw new Error('Fant ikke denne Flowen. Kontroller musikkoppsettet eller snarveien.');
@@ -207,7 +210,17 @@ function str(input,max){
   return input.trim();
 }
 
-export const sectionNames={devices:'Enheter',flows:'Flows',moods:'Moods',music:'Musikk'};
+export const sectionNames={devices:'Enheter',flows:'Flows',moods:'Moods',music:'Musikk',house:'Oversikt hus'};
+export const tileSizes={compact:'Kompakt',standard:'Standard',large:'Stor'};
+export function sizeFor(b,style){
+  if(Object.hasOwn(tileSizes,b.size))return b.size;
+  return b.type==='devices'&&style?.compact?'compact':'standard';
+}
+export async function sensorCatalog(c){
+  check(c.owner,'Bare administrator kan velge sensorer.');
+  const [raw,zones]=await Promise.all([request(c,'devices/device'),request(c,'zones/zone').catch(()=>null)]);
+  return readings(raw,zones);
+}
 export const itemType=t=>t.kind==='mood'?'moods':shortcut(t)?'flows':'devices';
 
 // Original panels have one section per type. Convert in memory, keeping
@@ -236,11 +249,11 @@ function card(t,type){
   return {id:t.id,name:str(t.name,60),room:shortcut(t)?'':str(t.room,36),icon:t.icon,kind:t.kind,confirm:t.confirm===true};
 }
 export function validBlockId(id,type){
-  return sectionIds.includes(type)&&(id===type||typeof id==='string'&&/^s_[a-zA-Z0-9_-]{1,64}$/.test(id));
+  return Object.hasOwn(sectionNames,type)&&(id===type||typeof id==='string'&&/^s_[a-zA-Z0-9_-]{1,64}$/.test(id));
 }
 export function layout(input){
   const invalid='Variabelen '+variableName+' har ukjent innhold. Den blir ikke overskrevet.';
-  check([1,2].includes(input?.schema)&&Number.isSafeInteger(input.rev)&&input.rev>0,invalid);
+  check([1,2,3].includes(input?.schema)&&Number.isSafeInteger(input.rev)&&input.rev>0,invalid);
   if(input.schema===1){
     check(Array.isArray(input.tiles)&&input.tiles.length<=150&&input.tiles.every(t=>t&&t.kind!=='mood')&&
       Array.isArray(input.moods??[])&&input.blocks===undefined,invalid);
@@ -252,6 +265,14 @@ export function layout(input){
     check(b&&validBlockId(b.id,b.type)&&!ids.has(b.id),invalid);
     ids.add(b.id);
     const block={id:b.id,type:b.type,name:str(b.name,40)};
+    if(b.size){
+      check(Object.hasOwn(tileSizes,b.size),invalid);
+      if(b.size!=='standard'||b.type==='devices')block.size=b.size;
+    }
+    if(b.type==='house'){
+      check(b.items===undefined&&b.music==null,invalid);
+      return {...block,floors:cleanFloors(b.floors)};
+    }
     if(b.type==='music'){
       check(b.items===undefined,invalid);
       return {...block,music:b.music==null?null:musicLayout({...b.music,name:block.name})};
@@ -284,6 +305,7 @@ function parse(v){
 function serialize(board){
   // Preserve the old wire format while the four original slots are enough.
   // A custom layout uses a newer schema, so older clients cannot erase it.
+  if(board.blocks.some(b=>b.size||b.type==='house'))return JSON.stringify({...board,schema:3});
   if(board.blocks.length!==sectionIds.length||board.blocks.some(b=>b.id!==b.type||
     b.name!==(b.music?.name||sectionNames[b.type])))return JSON.stringify(board);
   const blocks=Object.fromEntries(board.blocks.map(b=>[b.type,b]));
@@ -325,8 +347,10 @@ async function readLayout(c){
 }
 function mergeLive(board,raw,c){
   const live=new Map(devices(raw).map(d=>[d.id,d]));
+  const sensors=board.blocks.some(b=>b.type==='house')?readings(raw):null;
 
   return {...board,blocks:board.blocks.map(b=>{
+    if(b.type==='house')return liveHouse(b,sensors);
     if(b.type==='music')return {...b,media:playback(raw,b.music,c,b.id)};
     if(b.type!=='devices')return b;
     return {...b,items:b.items.map(t=>{
@@ -346,6 +370,8 @@ export async function save(c,board){
   check(current.rev===board.rev,'Oppsettet ble endret på en annen telefon. Oppdater og prøv på nytt.');
   const updated=layout({...board,rev:current.rev+1});
   const value=serialize(updated);
+  if(board.blocks.some(b=>b.floors?.length))check(new TextEncoder().encode(value).length<=90000,
+    'Det delte oppsettet er for stort. Bruk enklere plantegninger eller færre etasjer.');
   await request(c,variablePath+'/'+c.variable,'PUT',{value});
   const result=await readLayout(c);
   check(serialize(result)===value,'Oppsettet kunne ikke bekreftes. Last det inn igjen.');

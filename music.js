@@ -1,5 +1,5 @@
 import {icon} from './icons.js';
-import {check,cover,musicLayout,shortcut,speakerIds} from './homey.js?v=8';
+import {check,cover,musicLayout,shortcut,speakerIds} from './homey.js?v=9';
 
 const safe=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const paths={
@@ -82,7 +82,7 @@ export function player(b,headings,offline,last){
     return '<button type="button" data-do="'+(browse?'playlists':'musicCmd')+'" data-id="'+key+'" aria-label="'+label+'" title="'+label+'" '+
       (offline||(!ready&&!browse)?'disabled':'')+'>'+glyph(glyphName,key==='toggle'?26:23)+'</button>';
   };
-  return '<section class="music" data-section="music" data-block="'+safe(b.id)+'" aria-label="'+safe(b.name)+'">'+(headings?'<h2>'+safe(b.name)+'</h2>':'')+
+  return '<section class="music" data-size="'+safe(b.size||'standard')+'" data-section="music" data-block="'+safe(b.id)+'" aria-label="'+safe(b.name)+'">'+(headings?'<h2>'+safe(b.name)+'</h2>':'')+
     '<div class="musicPanel"><div class="playerFace"><canvas class="coverGlow" hidden aria-hidden="true"></canvas>'+
     '<div class="sleeve" aria-hidden="true"><div class="record"></div><canvas class="coverArt" hidden></canvas></div>'+
     '<div class="track"><div><strong title="'+safe(title)+'">'+safe(title)+'</strong><small>'+safe(detail)+'</small></div>'+
@@ -232,7 +232,7 @@ export function withSpeakers(m,ids,options){
 
 // Keep uncommitted choices in this dialog. A refresh cannot silently overwrite
 // somebody else's edits because saveBoard checks the original revision.
-export function editor(m,catalog,demo,name){
+export function editor(m,catalog,demo,name,sizeField=''){
   const flows=catalog.items.filter(shortcut).sort((x,y)=>x.name.localeCompare(y.name,'nb'));
   const option=(id,label,current)=>'<option value="'+safe(id)+'"'+(current===id?' selected':'')+'>'+safe(label)+'</option>';
   function select(key,label,items,current,placeholder){
@@ -243,7 +243,7 @@ export function editor(m,catalog,demo,name){
   const flowSelect=key=>select(key,names[key],flows,m?.controls[key],'Bruk høyttaler hvis mulig');
   return '<form id="musicForm">'+(demo?'<p class="hint">Demomodus med eksempellister. Ingen ekte Flows startes.</p>':'')+
     '<label class="field">Navn på seksjonen<input type="text" maxlength="40" name="title" required value="'+safe(name)+'"></label>'+
-    primarySelect(catalog.speakers,m?.speaker||'',true)+'<p class="hint">Legg til flere rom fra Høyttalere i minispilleren.</p>'+
+    sizeField+primarySelect(catalog.speakers,m?.speaker||'',true)+'<p class="hint">Legg til flere rom fra Høyttalere i minispilleren.</p>'+
     '<section class="sonosSetup" hidden><label class="checkrow"><input type="checkbox" name="sonos"><span>Vis Sonos-lister og favoritter</span></label>'+
     '<p class="hint">Hent listene via Homey på begge telefonene. Testen leser bare listene.</p>'+
     '<button type="button" class="text" id="sonosTest">'+icon('signal',18)+'Test Sonos</button>'+
