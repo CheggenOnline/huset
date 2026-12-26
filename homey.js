@@ -1,4 +1,4 @@
-import {discover,isSonos,playSelection} from './sonos.js?v=4';
+import {discover,isSonos,playSelection,prepareGroup} from './sonos.js?v=5';
 
 // Only the panel definition is shared. Live values and keys are never written to the variable.
 export const variableName = 'Huset_Dashboard_v1';
@@ -43,7 +43,7 @@ export function credentials(host, token, owner, nickname='') {
   check(/^[\x21-\x7e]{20,2048}$/.test(key),'Kopier hele API-nøkkelen fra Homey.');
   return {host:address(host),token:key,owner:owner===true,nickname:String(nickname).trim().slice(0,18)};
 }
-async function request(c,path,method='GET',body,image=false){
+async function request(c,path,method='GET',body,image=false,group=false){
   const host=address(c.host);
   const abort=new AbortController();
   const timer=setTimeout(()=>abort.abort(),12000);
@@ -65,12 +65,15 @@ async function request(c,path,method='GET',body,image=false){
     check(!id||!received||received===id,'Homey-ID stemmer ikke med svaret.');
     if(res.status===401)throw new Error('Homey avviste nøkkelen. Sjekk at den hører til denne Homey-en og fortsatt er aktiv.');
     if(!res.ok&&path.startsWith('flow/flowcardaction')){
+      if(group&&res.status===403)throw new Error(write?'Gruppering krever «Flows» (homey.flow) på denne telefonen.':'Sjekk «Vis Flows» på denne telefonen.');
+      if(group&&[400,404].includes(res.status))throw Object.assign(new Error('Sonos-gruppen ble ikke funnet. Sjekk høyttalerne i Homey.'),{status:res.status});
       if(res.status===403)throw new Error(write?
         'Homey avviste avspillingen (403). Direkte avspilling krever «Flows» (homey.flow) på denne telefonen. Du kan fortsatt bruke lagrede Flows med «Start Flows».':
         'Homey avviste lesing (403). Sjekk «Vis Flows» på denne telefonen.');
       if([400,404].includes(res.status))throw Object.assign(new Error('Homey fant ikke et gyldig Sonos-valg ('+res.status+'). Oppdater listen og prøv igjen.'),{status:res.status});
     }
     if(res.status===403){
+      if(path.startsWith('weather/'))throw Object.assign(new Error('Værvarselet trenger lesetilgang til plasseringen i Homey.'),{status:403});
       if(path.startsWith('moods/'))throw new Error(write?'Homey avviste valget. Sjekk «Still inn Moods» for denne telefonen.':'Kunne ikke hente Moods. Sjekk «Vis Moods» i Homey.');
       if(path.startsWith('logic/')&&write)throw new Error('Nøkkelen mangler skrivetilgang. Velg hovedvalget «Variabler» i Homey. «Vis variabler» gir kun lesetilgang.');
       const scope=path.startsWith('logic/')?'lese variabler':path.startsWith('flow/')?(write?'starte Flows':'lese Flows'):write?'styre enheter':'lese enheter';
@@ -115,17 +118,29 @@ function guessDevice(name,type){
   if(type==='socket')return 'plug';
   return 'power';
 }
+// A button is an action, not an on/off state. Only accept an unambiguous,
+// writable button capability from the live Homey device.
+const pressId=/^(?:button(?:\.[a-zA-Z0-9_-]{1,80}|_?\d{1,3})?|virtual_?button)$/;
+function pressCapability(o,caps){
+  const candidates=[...new Set([...Object.keys(o),...caps])].filter(k=>
+    typeof k==='string'&&pressId.test(k)&&o[k]?.setable!==false&&(!o[k]?.type||o[k].type==='boolean'));
+  if(candidates.includes('button'))return 'button';
+  if(candidates.length===1)return candidates[0];
+  if(o.onoff?.getable===false&&o.onoff.setable===true)return 'onoff';
+}
 export function devices(raw,zones){
   const result=[];
   for(const d of itemList(raw)){
     if(['lock','alarm','garagedoor','gate'].includes(d.class))continue;
     const o=d.capabilitiesObj||{},caps=Array.isArray(d.capabilities)?d.capabilities:[];
     const has=k=>!!o[k]||caps.includes(k);
-    const toggle=has('onoff')&&o.onoff?.setable!==false;
-    if(!toggle&&!has('measure_temperature'))continue;
+    const toggle=has('onoff')&&o.onoff?.setable!==false&&o.onoff?.getable!==false;
+    const press=!toggle&&pressCapability(o,caps);
+    if(!toggle&&!press&&!has('measure_temperature'))continue;
     const name=String(d.name||'Enhet').slice(0,60);
     const room=String(zones?.[d.zone]?.name||d.zoneName||'Hjem').slice(0,36);
-    const tile={id:'d_'+d.id,kind:toggle?'switch':'sensor',name,room,icon:toggle?guessDevice(name,d.virtualClass||d.class):'thermo',available:d.available!==false&&d.ready!==false};
+    const tile={id:'d_'+d.id,kind:toggle?'switch':press?'button':'sensor',name,room,icon:toggle||press?guessDevice(name,d.virtualClass||d.class):'thermo',available:d.available!==false&&d.ready!==false};
+    if(press)tile.pressCap=press;
     if(toggle){
       tile.on=typeof o.onoff?.value==='boolean'?o.onoff.value:null;
       if(has('dim')&&o.dim?.setable!==false)tile.dim=Number.isFinite(o.dim?.value)?Math.min(1,Math.max(0,o.dim.value)):null;
@@ -193,7 +208,7 @@ export function layout(input){
   const ids=new Set();
   const tiles=input.tiles.map(t=>{
     check(t&&typeof t.id==='string'&&validId.test(t.id)&&t.id.length>=3&&!ids.has(t.id)&&
-      Object.hasOwn(symbolNames,t.icon)&&['switch','sensor','flow','advancedflow'].includes(t.kind)&&
+      Object.hasOwn(symbolNames,t.icon)&&['switch','button','sensor','flow','advancedflow'].includes(t.kind)&&
       t.id.startsWith(t.kind==='flow'?'f_':t.kind==='advancedflow'?'a_':'d_'),'Fant et ugyldig kort i oppsettet.');
     ids.add(t.id);
     return {id:t.id,name:str(t.name,60),room:shortcut(t)?'':str(t.room,36),icon:t.icon,kind:t.kind,confirm:t.confirm===true};
@@ -213,7 +228,21 @@ function parse(v){
   check(v?.name===variableName&&v.type==='string'&&typeof v.value==='string','Sjekk tekstvariabelen '+variableName+' i Homey.');
   let data;
   try{data=JSON.parse(v.value)}catch{throw new Error(variableName+' har ukjent innhold. Den blir ikke overskrevet.')}
+  // Keep v4 phones able to read their existing tiles until they reload.
+  if(data?.buttons!==undefined){
+    check(Array.isArray(data.tiles)&&Array.isArray(data.buttons)&&data.tiles.length+data.buttons.length<=150);
+    let last=-1;
+    for(const t of data.buttons){
+      check(t?.kind==='button'&&Number.isInteger(t.position)&&t.position>last&&t.position<=data.tiles.length);
+      data.tiles.splice(t.position,0,t);
+      last=t.position;
+    }
+  }
   return layout(data);
+}
+function serialize(board){
+  const buttons=board.tiles.flatMap((t,position)=>t.kind==='button'?[{...t,position}]:[]);
+  return JSON.stringify(buttons.length?{...board,tiles:board.tiles.filter(t=>t.kind!=='button'),buttons}:board);
 }
 async function findPanel(c){
   const matches=itemList(await request(c,variablePath)).filter(v=>v.name===variableName);
@@ -227,7 +256,7 @@ export async function connect(c){
     return {missing:true,total:devices(raw).length};
   }
   const board=parse(v);
-  return {profile:{...c,variable:v.id},board:mergeLive(board,raw)};
+  return {profile:{...c,variable:v.id},board:mergeLive(board,raw,c)};
 }
 export async function initialize(c){
   check(c.owner,'Du trenger redigeringstilgang.');
@@ -244,9 +273,9 @@ async function readLayout(c){
   check(typeof c.variable==='string'&&validId.test(c.variable),'Koble til Homey på nytt.');
   return parse(await request(c,variablePath+'/'+c.variable));
 }
-function mergeLive(board,raw){
+function mergeLive(board,raw,c){
   const live=new Map(devices(raw).map(d=>[d.id,d]));
-  return {...board,media:nowPlaying(raw,board.music?.speaker),tiles:board.tiles.map(t=>{
+  return {...board,media:playback(raw,board.music,c),tiles:board.tiles.map(t=>{
     if(shortcut(t))return t;
     const d=live.get(t.id);
     return !d||d.kind!==t.kind?{...t,available:false}:{...d,...t};
@@ -254,17 +283,18 @@ function mergeLive(board,raw){
 }
 export async function read(c){
   const [board,raw]=await Promise.all([readLayout(c),request(c,'devices/device')]);
-  return mergeLive(board,raw);
+  return mergeLive(board,raw,c);
 }
+export const getWeather=(c,hourly=true)=>request(c,hourly?'weather/forecast/hourly':'weather/weather');
 export async function save(c,board){
   check(c.owner,'Du kan styre enhetene, men oppsettet administreres av eieren.');
   const current=await readLayout(c);
   check(current.rev===board.rev,'Oppsettet ble endret på en annen telefon. Oppdater og prøv på nytt.');
   const updated=layout({...board,rev:current.rev+1});
-  const value=JSON.stringify(updated);
+  const value=serialize(updated);
   await request(c,variablePath+'/'+c.variable,'PUT',{value});
   const result=await readLayout(c);
-  check(JSON.stringify(result)===value,'Oppsettet kunne ikke bekreftes. Last det inn igjen.');
+  check(serialize(result)===value,'Oppsettet kunne ikke bekreftes. Last det inn igjen.');
   return result;
 }
 export async function control(c,tile,value){
@@ -277,6 +307,10 @@ export async function control(c,tile,value){
   if(shortcut(tile)){
     await request(c,'flow/'+tile.kind+'/'+id+'/trigger','POST',{});
     return;
+  }
+  if(tile.kind==='button'){
+    check(tile.id.startsWith('d_')&&tile.available===true&&(pressId.test(tile.pressCap)||tile.pressCap==='onoff'),'Knappen er ikke tilgjengelig.');
+    return request(c,'devices/device/'+id+'/capability/'+tile.pressCap,'PUT',{value:true});
   }
   check(tile.kind==='switch'&&(typeof value==='boolean'||(tile.dim!==undefined&&Number.isFinite(value)&&value>=0&&value<=1)));
   const cap=typeof value==='boolean'?'onoff':'dim';
@@ -291,6 +325,18 @@ function flowKey(id) {
   check(typeof id==='string'&&/^[fa]_[a-zA-Z0-9_-]{1,100}$/.test(id),'Ugyldig Flow i musikkoppsettet.');
   return id;
 }
+// The first output remains the source of artwork and playback status. Keep
+// 'speaker' for earlier versions and store the ordered set only for multi-room.
+export function speakerIds(m,c){
+  if(!m)return [];
+  const local=c?.owner===false&&c.outputIds;
+  const ids=local||m.speakers||(m.speaker?[m.speaker]:[]);
+  check(Array.isArray(ids)&&ids.length<=150&&new Set(ids).size===ids.length&&
+    ids.every(id=>typeof id==='string'&&validId.test(id)),'Ugyldig høyttalervalg.');
+  if(local)check(ids.length>0);
+  else check((ids[0]||'')===(m.speaker??''),'Hovedhøyttaleren stemmer ikke med valgene.');
+  return [...ids];
+}
 export function musicLayout(m){
   check(m&&Array.isArray(m.lists)&&m.lists.length<=60&&m.controls&&typeof m.controls==='object','Kontroller musikkoppsettet. Du kan velge inntil 60 spillelister.');
   const seen=new Set();
@@ -299,13 +345,13 @@ export function musicLayout(m){
     check(!seen.has(id),'Samme spilleliste er valgt flere ganger.');seen.add(id);
     return {id,name:str(entry.name,60)};
   });
-  const speaker=m.speaker??'';
-  check(typeof speaker==='string'&&(!speaker||validId.test(speaker)),'Ugyldig høyttaler.');
+  const ids=speakerIds(m),speaker=ids[0]||'';
   const controls={};
   for(const key of musicButtons)if(m.controls[key])controls[key]=flowKey(m.controls[key]);
   check(!controls.down||controls.down!==controls.up,'Velg forskjellige Flows for volum opp og ned.');
   check(lists.length||speaker||Object.keys(controls).length,'Velg en spilleliste, en høyttaler eller en Flow.');
   const result={name:str(m.name,28),speaker,lists,controls};
+  if(ids.length>1)result.speakers=ids;
   if(speaker&&typeof m.sonos==='boolean')result.sonos=m.sonos;
   if(m.pins?.length){
     check(Array.isArray(m.pins)&&m.pins.length<=60&&m.pins.every(id=>typeof id==='string'&&/^[0-9a-f]{32}$/.test(id)),
@@ -314,15 +360,39 @@ export function musicLayout(m){
   }
   return result;
 }
-const transport={prev:'speaker_prev',toggle:'speaker_playing',next:'speaker_next'};
+const transport={prev:'speaker_prev',toggle:'speaker_playing',next:'speaker_next',up:'volume_up',down:'volume_down'};
 function audioDevice(d){
   const caps=new Set([...(Array.isArray(d.capabilities)?d.capabilities:[]),...Object.keys(d.capabilitiesObj||{})]);
   return ['speaker','amplifier','receiver','tv'].includes(d.virtualClass||d.class)||
     ['speaker_playing','speaker_track','speaker_artist','speaker_next','speaker_prev'].some(k=>caps.has(k));
 }
+export async function speakerCatalog(c){
+  const [raw,zones]=await Promise.all([request(c,'devices/device'),request(c,'zones/zone').catch(()=>null)]);
+  return speakers(raw,zones);
+}
+export async function prepareSpeakers(c,rev,ids){
+  if(ids.length<2)return null;
+  const players=async()=>{
+    const [layout,raw]=await Promise.all([readLayout(c),request(c,'devices/device')]);
+    check(layout.rev===rev,'Oppsettet er endret. Oppdater og velg høyttalere på nytt.');
+    const catalog=new Map(itemList(raw).filter(audioDevice).map(d=>[d.id,d]));
+    const list=ids.map(id=>catalog.get(id));
+    check(new Set(ids).size===ids.length&&list.every(d=>d&&d.available!==false&&d.ready!==false),
+      'En høyttaler er frakoblet. Endre valget under Høyttalere.');
+    return list;
+  };
+  const selected=await players();
+  if(!selected.some(isSonos))return null;
+  check(selected.every(isSonos),'Velg bare Sonos-høyttalere i en Sonos-gruppe.');
+  const plan=await prepareGroup(path=>request(c,path,'GET',null,false,true),selected);
+  return {leader:plan.leader,questions:plan.questions,async apply(answers){
+    check((await players()).every(isSonos),'Høyttalervalgene er endret.');
+    await plan.apply((path,body)=>request(c,path,'POST',body,false,true),answers);
+  }};
+}
 function speakers(raw,zones){
   return itemList(raw).filter(audioDevice).map(d=>({
-    id:d.id,name:[String(d.name||'Høyttaler').slice(0,60),zones?.[d.zone]?.name||d.zoneName].filter(Boolean).join(' · '),
+    id:d.id,name:String(d.name||'Høyttaler').slice(0,60),room:String(zones?.[d.zone]?.name||d.zoneName||'').slice(0,36),
     available:d.available!==false&&d.ready!==false,sonos:isSonos(d),
   })).sort((a,b)=>a.name.localeCompare(b.name,'nb'));
 }
@@ -338,7 +408,7 @@ function albumImage(d){
 export function nowPlaying(raw,id){
   if(!id)return null;
   const d=itemList(raw).find(x=>x.id===id&&audioDevice(x));
-  if(!d||d.available===false||d.ready===false)return {available:false,sonos:!!d&&isSonos(d)};
+  if(!d||d.available===false||d.ready===false)return {available:false,sonos:!!d&&isSonos(d),name:String(d?.name||'Ukjent høyttaler').slice(0,60)};
   const caps=d.capabilitiesObj||{};
   const field=k=>typeof caps[k]?.value==='string'?caps[k].value.trim().slice(0,180):'';
   const playing=caps.speaker_playing?.value;
@@ -352,6 +422,16 @@ export function nowPlaying(raw,id){
     artist:field('speaker_artist'),album:field('speaker_album'),image:albumImage(d),
     playing:typeof playing==='boolean'?playing:null,
     volume:Number.isFinite(volume)&&volume>=0&&volume<=1?Math.round(volume*100):null,can};
+}
+function playback(raw,m,c){
+  const ids=speakerIds(m,c);
+  if(!ids.length)return null;
+  const selected=ids.map(id=>({id,...nowPlaying(raw,id)}));
+  const first=selected[0],can={};
+  const grouped=selected.length>1&&first.sonos;
+  for(const key of musicButtons)can[key]=(grouped?[first]:selected).every(s=>s.available&&s.can?.[key]);
+  const direct=selected.every(s=>s.id===m.speaker?(m.sonos??s.sonos):s.sonos);
+  return {...first,can,direct,grouped,targets:selected.map(({id,name,available})=>({id,name,available}))};
 }
 export async function cover(c,id){
   check(typeof id==='string'&&validId.test(id));
@@ -368,10 +448,34 @@ async function currentMusic(c,board){
 export function getSonos(c,speaker,query=''){
   return discover(path=>request(c,path),speaker,query);
 }
+async function checkOutputs(c,board,m){
+  const ids=speakerIds(m,c);
+  check(ids.length&&JSON.stringify(ids)===JSON.stringify(board.media?.targets?.map(t=>t.id)),
+    'Høyttalervalgene er endret. Oppdater først.');
+  const media=ids.length===1?board.media:playback(await request(c,'devices/device'),m,c);
+  // Sonos transports control the group. Skip all follower commands, even for
+  // Next/Previous, so a single tap cannot advance the queue multiple tracks.
+  const targets=media.grouped?media.targets.slice(0,1):media.targets;
+  const missing=targets.filter(t=>!t.available);
+  check(!missing.length,'Frakoblet – '+missing.map(t=>t.name).join(', ')+'. Endre valget under Høyttalere.');
+  return {...media,targets};
+}
+// Prepare all recipients first. Never retry an uncertain write or report
+// success for the whole selection when a single speaker rejects the request.
+async function sendToOutputs(targets,send){
+  if(targets.length===1)return send(targets[0],0);
+  const results=await Promise.allSettled(targets.map(send));
+  const failed=targets.filter((_,i)=>results[i].status==='rejected');
+  if(failed.length){
+    const first=results.find(r=>r.status==='rejected').reason;
+    throw new Error((targets.length-failed.length)+' av '+targets.length+' bekreftet. Sjekk '+failed.map(t=>t.name).join(', ')+'. '+first.message);
+  }
+}
 export async function playSonos(c,board,entry){
   const m=await currentMusic(c,board);
-  check(m.speaker&&(m.sonos??board.media?.sonos)&&board.media?.available,'Sjekk at Sonos-høyttaleren er tilkoblet.');
-  return playSelection((path,body)=>request(c,path,'POST',body),m.speaker,entry);
+  const media=await checkOutputs(c,board,m);
+  check(media.direct,'Velg Sonos-høyttalere for å spille en Sonos-liste.');
+  return playSelection((path,body)=>request(c,path,'POST',body),media.id,entry);
 }
 export async function musicCommand(c,board,action,id){
   const m=await currentMusic(c,board);
@@ -381,7 +485,8 @@ export async function musicCommand(c,board,action,id){
     const kind=target.startsWith('a_')?'advancedflow':'flow';
     return control(c,{id:target,kind});
   }
-  const s=board.media;
-  check(Object.hasOwn(transport,action)&&m.speaker&&s?.available&&s.can?.[action],'Knappen er ikke koblet til en Flow eller høyttaler.');
-  return request(c,'devices/device/'+m.speaker+'/capability/'+transport[action],'PUT',{value:action==='toggle'?!s.playing:true});
+  const s=await checkOutputs(c,board,m);
+  check(Object.hasOwn(transport,action)&&s.can[action],'Ikke alle høyttalerne støtter denne knappen.');
+  const value=action==='toggle'?!board.media.playing:true;
+  return sendToOutputs(s.targets,t=>request(c,'devices/device/'+t.id+'/capability/'+transport[action],'PUT',{value}));
 }

@@ -10,10 +10,8 @@ export function isSonos(d){
   return [d.driverId,d.driverUri,d.ownerUri,d.appId].some(id=>typeof id==='string'&&/(?:^|:)com\.sonos(?::|$)/i.test(id));
 }
 
-function findActions(raw,speaker){
+function* scopedCards(raw,speaker){
   const owner='homey:device:'+speaker, prefix=owner+':';
-  const found={},candidates=new Set();
-  let count=0;
   for(const [key,card] of Object.entries(raw)){
     if(!card||typeof card!=='object')continue;
     const id=typeof card.id==='string'?card.id:key;
@@ -21,6 +19,14 @@ function findActions(raw,speaker){
     if(!full&&(id.includes(':')||!(card.ownerUri===owner||card.uri===owner||key===prefix+id)))continue;
     const short=full?id.slice(prefix.length):id;
     if(!/^[a-zA-Z0-9_-]{1,100}$/.test(short))continue;
+    const ids=full?[id,short]:[id,prefix+short];
+    yield {card,short,full,paths:ids.map(value=>root+'/'+owner+'/'+value)};
+  }
+}
+function findActions(raw,speaker){
+  const found={},candidates=new Set();
+  let count=0;
+  for(const {card,short,full,paths} of scopedCards(raw,speaker)){
     count++;
     if(/playlist|favou?rite/i.test(short))candidates.add(short);
     // Exclude queue, delete, edit, favorite-current-track and transport actions.
@@ -33,8 +39,7 @@ function findActions(raw,speaker){
     if((args.length&&!arg)||args.some(a=>a!==arg&&a.required!==false&&a.optional!==true))continue;
     const score=(card.deprecated?0:4)+(arg?2:0)+(full?1:0);
     if(found[kind]&&found[kind].score>=score)continue;
-    const ids=full?[id,short]:[id,prefix+short];
-    found[kind]={score,paths:ids.map(value=>root+'/'+owner+'/'+value),arg:arg?.name||kind};
+    found[kind]={score,paths,arg:arg?.name||kind};
   }
   return {found,count,candidates:[...candidates].slice(0,5)};
 }
@@ -97,4 +102,69 @@ export async function playSelection(post,speaker,entry){
   const selection=selections.get(entry);
   if(!selection||selection.speaker!==speaker)throw new Error('Velg spillelisten på nytt.');
   return post(selection.path,selection.body);
+}
+
+// Join is an action on each follower, with the existing player's group as
+// the argument. Only use a join card from that follower and its own choices.
+function joinCard(cards,speaker){
+  const candidates=[];
+  for(const {card,short,paths} of scopedCards(cards,speaker.id)){
+    const id=normalized(short).replace(/^(?:cloud|local)/,'').replace(/v?\d+$/,'');
+    if(!/^(?:sonos)?(?:join(?:another)?(?:sonos)?(?:players?|speaker)?(?:group)?(?:of(?:player|speaker)?)?|groupjoin|groupwith(?:player|speaker)?|group)$/.test(id))continue;
+    const args=Object.values(card.args||{}).filter(a=>a&&a.type!=='device');
+    const arg=args.find(a=>typeof a.name==='string'&&/^[a-zA-Z0-9_-]{1,60}$/.test(a.name)&&
+      /^(?:sonos)?(?:player|speaker|group|target|coordinator|master|leader|groupleader|groupplayer|room|zone)(?:id)?$/.test(normalized(a.name))&&
+      (!a.type||a.type==='autocomplete'||a.type==='dropdown'));
+    if((args.length&&!arg)||args.some(a=>a!==arg&&a.required!==false&&a.optional!==true))continue;
+    if(id==='group'&&!arg)continue;
+    candidates.push({paths,arg:arg?.name||'player',dropdown:arg?.type==='dropdown'?arg.values:null,
+      score:(card.deprecated?0:4)+(arg?2:0)+(id.includes('join')?1:0)});
+  }
+  const match=candidates.sort((a,b)=>b.score-a.score)[0];
+  if(!match)throw new Error('Fant ikke «Bli med i gruppen til» for '+speaker.name+' i Homey. Sjekk Sonos-appen og Flow-tilgangen.');
+  return match;
+}
+const clean=value=>String(value??'').normalize('NFC').trim().toLowerCase();
+function playerIds(player){
+  return [player.id,player.playerId,player.player_id,player.uid,player.uuid,player.sonosId,player.deviceId,player.player?.id,player.uri]
+    .filter(x=>typeof x==='string'||typeof x==='number').map(x=>clean(x).replace(/^homey:device:/,'').replace(/^uuid:/,'')).filter(Boolean);
+}
+function label(value){
+  const title=value.name??value.title??value.label;
+  return String(typeof title==='object'?(title?.no||title?.nb||title?.en||''):title||'').trim().slice(0,100);
+}
+async function planJoin(get,cards,leader,speaker){
+  const action=joinCard(cards,speaker);
+  const {path,values}=action.dropdown?{path:action.paths[0],values:Object.values(action.dropdown)}:await readChoices(get,action,'');
+  const choices=values.filter(v=>v&&typeof v==='object'&&label(v)&&(!action.dropdown||v.id!=null));
+  if(!choices.length)throw new Error(speaker.name+' – Homey fant ingen Sonos-spillere å bli med hos.');
+  const ids=new Set([...playerIds(leader),...playerIds(leader.data||{})]);
+  const matches=choices.filter(v=>playerIds(v).some(id=>ids.has(id)));
+  const byName=matches.length?matches:choices.filter(v=>clean(label(v))===clean(leader.name));
+  const selected=byName.length===1?byName[0]:null;
+  return {speaker:speaker.name,labels:selected?null:choices.map(label),makeCommand(index){
+    const choice=selected||choices[index];
+    if(!choice)throw new Error('Velg hovedhøyttaleren i Sonos.');
+    return {path:path+'/run',body:{args:{[action.arg]:action.dropdown?choice.id:choice}}};
+  }};
+}
+export async function prepareGroup(get,players){
+  const [leader,...followers]=players;
+  const cards=await get(root);
+  const joins=await Promise.all(followers.map(s=>planJoin(get,cards,leader,s)));
+  return {
+    leader:leader.name,questions:joins.map(j=>({speaker:j.speaker,labels:j.labels})),
+    async apply(post,answers){
+      // Resolve every argument before the first write. Send joins in sequence
+      // to avoid racing two changes to the same group. Never retry a write.
+      const commands=joins.map((j,n)=>j.makeCommand(answers[n]));
+      for(const [n,command] of commands.entries()){
+        try{await post(command.path,command.body)}
+        catch(e){
+          const prior=n?joins.slice(0,n).map(j=>j.speaker).join(', ')+' ble lagt til. ':'';
+          throw new Error(prior+'Kunne ikke bekrefte gruppering av '+joins[n].speaker+'. '+e.message);
+        }
+      }
+    }
+  };
 }

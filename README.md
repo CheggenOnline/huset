@@ -10,6 +10,14 @@
 
 Opprett nøkler i [Homey Web App](https://my.homey.app/) under **Settings → API Keys**. Begge telefonene trenger tilgang til å vise og styre enheter og lese variabler. Administratoren må også kunne lagre oppsettet. Kryss av på hovedraden **Variables** (`homey.logic`) for skrivetilgang. **View Variables** alene gir bare lesetilgang. Tillat lesing av soner for å hente romnavn og velg Flow-tilganger hvis du bruker snarveier.
 
+## Status og vær
+
+Trekk ned øverst på dashboardet og slipp for å oppdatere status og vær. Huset fortsetter å hente enhetsstatus automatisk mens appen er åpen.
+
+Trykk på værfeltet under hilsenen for å se inntil 12 timer fra [Homeys værvarsel](https://athombv.github.io/node-homey-api/HomeyAPIV3Local.ManagerWeather.html). Huset henter varselet hvert kvarter og bruker været for posisjonen i Homey. Ingen ny værtjeneste eller posisjon fra iPhonen trengs. Hvis timevarselet mangler, prøver Huset å hente været nå.
+
+Vær krever lesetilgang til plassering (`homey.geolocation.readonly`) på hver telefon. Manglende værtilgang påvirker ikke resten av dashboardet. Hvis du trenger en ny nøkkel, kan du oppdatere den under **Innstillinger → Homey Pro → Endre tilkobling**.
+
 ## Drift
 
 GitHub Pages publiserer filene fra roten av `main`. Det er ingen byggetrinn. Dashboardet lagres i tekstvariabelen `Huset_Dashboard_v1` på Homey. Appen kommuniserer med Homey over HTTPS. En installert nettapp kan lagre nøkkelen kryptert på telefonen. Tilgangen bestemmes av nøkkelen, uavhengig av hvilke kort som er synlige. Tilbakekall nøkkelen i Homey ved tap av en telefon.
@@ -28,6 +36,10 @@ Som administrator åpner du tannhjulet. Innhold, rekkefølge og utseende deles m
 
 Tomme seksjoner skjules automatisk. Du finner dem fortsatt under tannhjulet, også hvis hele dashboardet er tomt.
 
+### Virtuelle trykknapper
+
+Åpne **Innstillinger → Enheter**, søk etter knappens navn og velg **Lagre valg**. En trykknapp har ingen av/på-status. I begge flisvisningene sender et trykk på flisen én aktivering til Homey. Du kan slå på **Be om bekreftelse før bruk** med blyanten i enhetslisten. Huset viser knapper som Homey lar deg aktivere og som har en entydig knappfunksjon.
+
 ## Appearance
 
 Velg **Innstillinger → Appearance**. Standardflisene viser rom, status og en egen bryter. Trykk på resten av flisen for å se detaljer. Velger du **Kompakt**, slår ett trykk på flisen enheten av eller på. Fargen viser status, og sensorer viser måleverdien. Bruk romfilteret til å skille mellom like navn. Under **Enhetsdetaljer** kan du justere dimbare lys i begge visningene.
@@ -40,16 +52,27 @@ Administrator velger eksisterende stemninger fra Homey under **Innstillinger →
 
 Administrator trenger **Vis Moods** for å hente listen. Hver telefon som skal aktivere stemninger trenger **Still inn Moods**. Huset bruker [Homeys egne funksjoner for Moods](https://athombv.github.io/node-homey-api/HomeyAPIV3Local.ManagerMoods.html). Appen lagrer kun flisens ID, navn, rom, farge og innstillinger for bekreftelse.
 
+## Velg høyttalere
+
+Trykk **Høyttalere** ved siden av **Spillelister** i minispilleren. Kryss av for én høyttaler og trykk **Bruk valg**. Ved flere valg kan du velge **Hovedhøyttaler** for låtinfo, omslag og volum. Hvis spilleren er skjult, kan administrator legge den til under **Innstillinger → Musikk** og velge de første høyttalerne der.
+
+Administratorens valg er felles. Et medlem kan velge andre høyttalere på egen telefon og trykke **Bruk felles valg igjen** for å følge administratorens valg. Når telefonen husker tilkoblingen, husker den også medlemmets valg.
+
+En egen Flow som er koblet til en knapp eller spilleliste, kjøres én gang og styrer rommene som er angitt i selve Flowen. Har du egne Flows, kan du fjerne alle høyttalerne og velge **Bruk bare Flows** som administrator.
+
 ## Sonos gjennom Homey
 
-1. Velg **Innstillinger → Musikk** som administrator. Velg en høyttaler fra [Sonos-appen i Homey](https://homey.app/no-no/app/com.sonos/).
-2. Trykk på **Test Sonos**. Testen teller spillelister og favoritter som Homey tilbyr for høyttaleren. Den starter ingen musikk og lagrer ingen endringer.
-3. Velg **Vis Sonos-lister og favoritter** og trykk **Lagre musikk**. Valget deles med begge telefonene. Når Huset gjenkjenner en Sonos-høyttaler, er dette forhåndsvalgt.
-4. Åpne **Spillelister** i minispilleren. Trykk på et navn for å spille på den valgte høyttaleren. Administrator kan trykke på stjernen for å feste valget øverst på begge telefonene.
+1. Velg høyttalere fra [Sonos-appen i Homey](https://homey.app/no-no/app/com.sonos/) i minispilleren. Huset viser Sonos-lister automatisk når det gjenkjenner høyttalerne.
+2. Under **Innstillinger → Musikk** kan administrator slå av eller på **Vis Sonos-lister og favoritter** og velge **Lagre musikk**. **Test Sonos** teller spillelister og favoritter på hovedhøyttaleren uten å starte avspilling.
+3. Åpne **Spillelister** i minispilleren. Trykk på et navn for å spille på de valgte høyttalerne. Administrator kan trykke på stjernen for å feste valget øverst på begge telefonene.
+
+Ved flere Sonos-høyttalere velger du **Hovedhøyttaler → Grupper i Sonos**. Huset bruker [Homeys gruppekort](https://homey.app/no-no/app/com.sonos/) for å legge de andre valgte rommene til i gruppen til hovedhøyttaleren. Hvis rommet har et annet navn i Sonos, kan du bli bedt om å velge riktig spiller. Hvert rom følger det som spilles i gruppen, og avspilling og sporskift styres fra hovedhøyttaleren. Gruppering påvirker lyden for alle hjemme, også når et medlem velger fra sin telefon.
+
+Huset oppretter ingen grupper i bakgrunnen. Hvis du har endret gruppen i Sonos, kan du velge **Grupper på nytt**. Å fjerne et kryss endrer valget i Huset. Fjern rom fra selve gruppen i Sonos-appen.
 
 Listen hentes på nytt hver gang den åpnes. **Oppdater** henter den på nytt mens den er åpen. Søk filtrerer resultatene. Hvis du savner en liste, skriv inn navnet og trykk **Søk også i Sonos via Homey**. For en Spotify-liste kan du prøve å lagre den som favoritt i Sonos. Utvalget avhenger av hva Sonos-kortene i Homey returnerer.
 
-**Vis Flows** gir lesetilgang til kortene. Direkte avspilling bruker [runFlowCardAction](https://athombv.github.io/node-homey-api/HomeyAPIV3Local.ManagerFlow.html#runFlowCardAction) og krever **Flows** (`homey.flow`) på telefonen som sender kommandoen. Denne tilgangen gir også rett til å endre Flows. For å beholde mer begrensede rettigheter kan dere bruke egne, forhåndsvalgte Flows med **Start Flows**.
+**Vis Flows** gir lesetilgang til kortene. Gruppering og direkte avspilling bruker [runFlowCardAction](https://athombv.github.io/node-homey-api/HomeyAPIV3Local.ManagerFlow.html#runFlowCardAction) og krever **Flows** (`homey.flow`) på telefonen som sender kommandoen. Denne tilgangen gir også rett til å endre Flows. For å beholde mer begrensede rettigheter kan dere bruke egne, forhåndsvalgte Flows med **Start Flows**.
 
 Huset bruker samme Homey-tilkobling som før. Sonos-valgene og avspillingskommandoene lagres ikke i dashboardet. Bare innstillingen og korte ID-er for festede valg deles i tillegg til det vanlige musikkoppsettet.
 

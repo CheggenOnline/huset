@@ -1,5 +1,5 @@
 import {icon} from './icons.js';
-import {appearance,sectionOrder,shortcut,moodTones} from './homey.js?v=4';
+import {appearance,sectionOrder,shortcut,moodTones} from './homey.js?v=5';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 export const names={devices:'Enheter',flows:'Flows',music:'Musikk',moods:'Moods'};
@@ -44,7 +44,7 @@ export function appearanceForm(board){
 function itemSymbol(t){
   return t.kind==='mood'?moodDot(t.tone):icon(t.icon,21);
 }
-const subtitle=t=>t.room||(t.kind==='advancedflow'?'Advanced Flow':'Flow');
+const subtitle=t=>t.kind==='button'?t.room+' · Trykknapp':t.room||(t.kind==='advancedflow'?'Advanced Flow':'Flow');
 
 // Build the list from the saved selection first. A temporarily unavailable item
 // stays selectable, and custom names, icons and confirmations survive edits.
@@ -63,7 +63,7 @@ export function pickerRows(p,query){
   const visible=p.items.filter(t=>{
     if(p.onlyChosen&&!p.chosen.has(t.id))return false;
     const original=p.source.get(t.id);
-    return [t.name,t.room,original?.name,original?.room].some(a=>a?.toLocaleLowerCase('nb').includes(q));
+    return [t.name,subtitle(t),original?.name,original?.room].some(a=>a?.toLocaleLowerCase('nb').includes(q));
   });
   if(!visible.length)return '<p class="center">'+(q?'Ingen treff.':p.onlyChosen?'Ingen valgt.':'Fant ingen tilgjengelige valg.')+'</p>';
   return '<div class="menugroup optionsList">'+visible.map(t=>{

@@ -1,4 +1,4 @@
-import {credentials,check} from './homey.js?v=4';
+import {credentials,check,lamp} from './homey.js?v=5';
 
 const prefix='webapps.huset.';
 export const ios=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
@@ -56,7 +56,9 @@ export async function recall(){
   try{
     const raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:record.iv},record.key,record.cipher);
     const c=JSON.parse(new TextDecoder().decode(raw));
-    return {...credentials(c.host,c.token,c.owner,c.nickname),variable:c.variable};
+    const saved={...credentials(c.host,c.token,c.owner,c.nickname),variable:c.variable};
+    if(!saved.owner&&Array.isArray(c.outputIds)&&c.outputIds.length)saved.outputIds=c.outputIds;
+    return saved;
   }catch{throw new Error('Kunne ikke åpne den lokale nøkkelen. Koble til på nytt.')}
 }
 function demoMoods(){
@@ -94,6 +96,7 @@ export function runDemo(board,id){
       }
       continue;
     }
+    if(id==='demo_button'&&lamp(tile))tile.on=false;
     if(id==='morning'){tile.on=tile.room==='Kjøkken'||tile.id==='standing';if(tile.dim!=null)tile.dim=.8}
     if(id==='a_demo'&&['bench','dining'].includes(tile.id))tile.on=true;
     if(id==='away'||id==='night'){tile.on=tile.id==='porch'||(id==='night'&&tile.id==='bed')}

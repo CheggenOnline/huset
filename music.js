@@ -1,5 +1,5 @@
 import {icon} from './icons.js';
-import {check,cover,musicLayout,shortcut} from './homey.js?v=4';
+import {check,cover,musicLayout,shortcut,speakerIds} from './homey.js?v=5';
 
 const safe=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const paths={
@@ -19,12 +19,15 @@ const glyph=(name,n=22)=>'<svg aria-hidden="true" width="'+n+'" height="'+n+'" v
 const examples=[['f_calm','Rolig morgen'],['a_jazz','Jazz på kjøkkenet'],['f_evening','Kveldsro'],['f_more','Volum opp'],['a_less','Volum ned'],['f_skip','Neste spor'],['f_toggle','Spill av / pause'],['f_previous','Forrige spor']];
 export const demoCatalog={
   items:examples.map(([id,name])=>({id,name,kind:id.startsWith('a_')?'advancedflow':'flow'})),
-  speakers:[{id:'demo',name:'Kjøkken',available:true,sonos:true}]
+  speakers:['Kjøkken','Stue','Spisestue','Terrasse'].map((name,n)=>({id:n?'demo'+n:'demo',name,available:true,sonos:true}))
 };
 export function withDemoMusic(b){
-  if(b.music===undefined)b.music={name:'Kjøkken',speaker:'demo',lists:demoCatalog.items.slice(0,3).map(({id,name})=>({id,name})),controls:{down:'a_less',up:'f_more'}};
+  if(b.music===undefined)b.music={name:'Musikk',speaker:'demo',lists:demoCatalog.items.slice(0,3).map(({id,name})=>({id,name})),controls:{down:'a_less',up:'f_more'}};
   if(b.music?.speaker&&!b.media)b.media=demoMedia();
-  if(b.media)b.media.sonos=true;
+  if(b.media){
+    b.media.sonos=true;
+    b.media.name=demoCatalog.speakers.find(s=>s.id===b.music?.speaker)?.name||'Kjøkken';
+  }
   return b;
 }
 export function demoSonos(){
@@ -47,20 +50,28 @@ export function demoCommand(b,key,id){
   else if(key==='toggle')s.playing=!s.playing;
   else if(key==='up'||key==='down')s.volume=Math.max(0,Math.min(100,s.volume+(key==='up'?5:-5)));
   else b.media=demoMedia((s.index+(key==='prev'?2:1))%3,true,s.volume);
+  withDemoMusic(b);
 }
 
 const names={down:'Volum ned',up:'Volum opp',prev:'Forrige spor',toggle:'Spill av / pause',next:'Neste spor'};
-export const hasSonos=b=>!!(b.music?.speaker&&(b.music.sonos??b.media?.sonos));
+export const hasSonos=b=>!!(b.media?.direct??(b.music?.speaker&&(b.music.sonos??b.media?.sonos)));
+export const activeIds=b=>b.media?.targets?.map(s=>s.id)??speakerIds(b.music);
+function speakerLabel(b){
+  const ids=activeIds(b);
+  if(!ids.length)return 'Bare Flows';
+  return (b.media?.name||'Høyttaler')+(ids.length>1?' +'+(ids.length-1):'');
+}
 export function player(b,headings,offline,last){
   const m=b.music;
   if(!m)return '';
   const s=b.media;
   const selected=last?.key?last:m.lists.find(p=>p.id===last);
-  const missing=m.speaker&&s?.available===false;
+  const missing=s?.available===false;
   const title=s?.track||selected?.name||(missing?'Høyttaler frakoblet':s?.name|| (m.lists.length?'Velg spilleliste':'Musikk'));
   const detail=[s?.artist,s?.album].filter(Boolean).join(' · ')||
-    (selected?'Sist valgt her':missing?'Ingen kontakt':s?.playing===false?'Pauset':s?.playing?'Spiller nå':m.speaker?'Ingen låtinfo':'Homey Flows');
+    (selected?'Sist valgt her':missing?'Ingen kontakt':s?.playing===false?'Pauset':s?.playing?'Spiller nå':s?'Ingen låtinfo':'Homey Flows');
   const hasLists=m.lists.length>0||hasSonos(b);
+  const partial=s?.targets?.some(t=>!t.available);
   const control=(key)=>{
     const ready=m.controls[key]||s?.can?.[key];
     const browse=key==='toggle'&&!ready&&hasLists;
@@ -74,9 +85,11 @@ export function player(b,headings,offline,last){
     '<div class="sleeve" aria-hidden="true"><div class="record"></div><canvas class="coverArt" hidden></canvas></div>'+
     '<div class="track"><div><strong title="'+safe(title)+'">'+safe(title)+'</strong><small>'+safe(detail)+'</small></div>'+
     '<div class="transport">'+control('prev')+control('toggle')+control('next')+'</div></div></div>'+
-    '<div class="audioBar">'+(hasLists?'<button class="listOpen" data-do="playlists">'+glyph('lists',20)+'<span>Spillelister</span>'+icon('down',15)+'</button>':
-      '<span class="speakerLabel">'+icon('speaker',18)+'<span>'+safe(s?.name||'Volum')+'</span></span>')+
-    '<div class="volume">'+control('down')+(Number.isFinite(s?.volume)?'<output aria-label="Volum">'+s.volume+' %</output>':'<span class="volSep"></span>')+control('up')+'</div></div></div></section>';
+    '<div class="audioBar"><div class="musicMenus">'+
+    '<button type="button" class="listOpen" data-do="playlists" aria-haspopup="dialog" '+(!hasLists?'disabled':'')+'>'+glyph('lists',20)+'<span>Spillelister</span>'+icon('down',15)+'</button>'+
+    '<button type="button" class="speakerOpen" data-do="speakers" aria-haspopup="dialog">'+icon('speaker',19)+'<span>Høyttalere</span>'+icon('down',15)+'</button></div>'+
+    '<div class="audioStatus"><span class="speakerLabel'+(partial?' partial':'')+'">'+icon(partial?'wifi':'signal',16)+'<span>'+safe(speakerLabel(b))+'</span></span>'+
+    '<div class="volume">'+control('down')+(Number.isFinite(s?.volume)?'<output aria-label="Volum på hovedhøyttaleren">'+s.volume+' %</output>':'<span class="volSep"></span>')+control('up')+'</div></div></div></div></section>';
 }
 function flowRows(lists,last){
   return '<div class="menugroup playlistRows">'+lists.map((p,n)=>
@@ -117,6 +130,105 @@ export async function paintCover(c,s){
   finally{if(generation===artGeneration)loading=false}
 }
 
+function speakerOptions(speakers,ids){
+  const missing=ids.filter(id=>!speakers.some(s=>s.id===id)).map(id=>({id,name:'Ukjent høyttaler',available:false}));
+  const rows=[...speakers,...missing].map(s=>{
+    const selected=ids.includes(s.id);
+    const info=[s.room&&s.room!==s.name?s.room:'',s.sonos?'Sonos':'',!s.available?'Frakoblet':''].filter(Boolean).join(' · ');
+    return '<label class="pickrow">'+icon('speaker',21)+'<span>'+safe(s.name)+'<small>'+safe(info)+'</small></span>'+
+      '<input type="checkbox" data-speaker="'+safe(s.id)+'" '+(selected?'checked':!s.available?'disabled':'')+'></label>';
+  });
+  return (rows.length?'<div class="menugroup outputChoices">'+rows.join('')+'</div>':'<p class="hint">Ingen høyttalere funnet i Homey.</p>')+
+    '<div class="outputSummary"></div>';
+}
+function trackSpeakers(root,initial,options,changed){
+  let selected=new Set(initial);
+  const summary=root.querySelector('.outputSummary');
+  const update=()=>{
+    const ids=[...selected],items=ids.map(id=>options.find(s=>s.id===id));
+    const offline=items.some(s=>!s?.available);
+    const group=items.length>1&&items.every(s=>s?.sonos);
+    const mixed=!group&&items.length>1&&items.some(s=>s?.sonos);
+    const main=ids.length>1?'<label class="field">Hovedhøyttaler<select name="mainOutput">'+ids.map((id,i)=>
+      '<option value="'+safe(id)+'">'+safe(items[i]?.name||'Frakoblet')+'</option>').join('')+'</select></label>':'';
+    const note=offline?'Fjern frakoblede høyttalere for å bruke valget.':mixed?'En Sonos-gruppe kan bare ha Sonos-høyttalere.':
+      group?'De andre høyttalerne blir med i gruppen til '+items[0].name+' og følger avspillingen der. Dette gjelder hele hjemmet.':
+      ids.length?'':'Ingen høyttalere valgt';
+    const removed=initial.slice(1).some(id=>!selected.has(id)&&options.find(s=>s.id===id)?.sonos);
+    summary.innerHTML=main+(note?'<p class="hint">'+safe(note)+'</p>':'')+
+      (removed?'<p class="hint">Fjern rom fra selve gruppen i Sonos-appen. Å fjerne et kryss her endrer bare valget i Huset.</p>':'')+
+      '<div class="joinPrompt"></div>';
+    changed(ids,{group,invalid:offline||mixed});
+  };
+  root.addEventListener('change',e=>{
+    if(e.target.name==='mainOutput'){
+      selected=new Set([e.target.value,...selected]);update();
+      summary.querySelector('select')?.focus({preventScroll:true});return;
+    }
+    const id=e.target.dataset.speaker;
+    if(!id)return;
+    if(e.target.checked)selected.add(id);else selected.delete(id);
+    update();
+  });
+  update();
+}
+export function speakerSheet(b,options,owner,local){
+  const custom=b.music.lists.length||Object.keys(b.music.controls).length;
+  return '<form id="speakerForm"><p class="hint">Velg én eller flere høyttalere. Hovedhøyttaleren viser låtinfo og volum.</p>'+
+    speakerOptions(options,activeIds(b))+
+    (custom?'<p class="hint">Egne Flows kjøres én gang og bruker rommene som er valgt i Homey.</p>':'')+
+    (local?'<button type="button" class="text" data-do="sharedSpeakers">'+icon('people',18)+'Bruk felles valg igjen</button>':'')+
+    '<div class="stickyActions"><small>'+(owner?'Felles valg for begge telefonene':'Valget huskes på denne telefonen')+'</small>'+
+    '<button class="primary" type="submit">Bruk valg</button></div></form>';
+}
+export function mountSpeakers(b,options,owner){
+  const form=document.querySelector('#speakerForm'),initial=activeIds(b);
+  const submit=form.querySelector('[type=submit]');
+  const onlyFlows=owner&&(b.music.lists.length||Object.keys(b.music.controls).length);
+  let ids=initial;
+  trackSpeakers(form,initial,options,(selection,{group,invalid})=>{
+    ids=selection;
+    const same=JSON.stringify(initial)===JSON.stringify(ids);
+    submit.disabled=invalid||(!ids.length&&!onlyFlows)||(same&&!group);
+    submit.textContent=group?(same?'Grupper på nytt':'Grupper i Sonos'):!ids.length&&onlyFlows?'Bruk bare Flows':'Bruk valg';
+  });
+  return ()=>{
+    check(!submit.disabled,'Velg tilgjengelige høyttalere.');
+    return ids;
+  };
+}
+// Automatic matching uses player IDs or a unique name. If a room is renamed
+// in Homey, let the user identify the coordinator from Sonos's own choices.
+const pendingGroups=new WeakMap();
+export async function groupSpeakers(form,prepare){
+  const root=form.querySelector('.joinPrompt');
+  let plan=pendingGroups.get(root);
+  if(!plan){
+    plan=await prepare();
+    if(!plan)return true;
+    check(root?.isConnected,'Høyttalervalget er endret. Prøv igjen.');
+    if(plan.questions.some(q=>q.labels)){
+      pendingGroups.set(root,plan);
+      root.innerHTML='<p class="hint">Hvilken spiller i Sonos er «'+safe(plan.leader)+'»? Velg riktig navn før du grupperer.</p>'+
+        plan.questions.map((q,n)=>q.labels?'<label class="field">Hovedhøyttaler sett fra '+safe(q.speaker)+
+          '<select required data-answer="'+n+'"><option value="">Velg spiller</option>'+
+          q.labels.map((s,i)=>'<option value="'+i+'">'+safe(s)+'</option>').join('')+'</select></label>':'').join('');
+      root.scrollIntoView({block:'center'});
+      return false;
+    }
+  }
+  const answers=plan.questions.map((q,n)=>root.querySelector('[data-answer="'+n+'"]')?.value);
+  pendingGroups.delete(root);
+  root.innerHTML='<p class="hint" role="status">Grupperer med '+safe(plan.leader)+' …</p>';
+  try{await plan.apply(answers)}finally{root.replaceChildren()}
+  return true;
+}
+export function withSpeakers(m,ids,options){
+  const speaker=ids[0]||'';
+  const sonos=speaker===m.speaker?m.sonos:!!options.find(s=>s.id===speaker)?.sonos;
+  return musicLayout({...m,speaker,speakers:ids,sonos});
+}
+
 // Keep uncommitted choices in this dialog. A refresh cannot silently overwrite
 // somebody else's edits because saveBoard checks the original revision.
 export function editor(m,catalog,demo){
@@ -127,11 +239,11 @@ export function editor(m,catalog,demo){
       (current&&!items.some(x=>x.id===current)?option(current,'Ikke tilgjengelig · behold valg',current):'')+
       items.map(x=>option(x.id,x.name+(x.kind==='advancedflow'?' · Advanced':x.available===false?' · Frakoblet':''),current)).join('')+'</select></label>';
   }
-  const flowSelect=key=>select(key,names[key],flows,m?.controls[key],['down','up'].includes(key)?'Velg Flow':'Bruk høyttaler hvis mulig');
+  const flowSelect=key=>select(key,names[key],flows,m?.controls[key],'Bruk høyttaler hvis mulig');
   return '<form id="musicForm">'+(demo?'<p class="hint">Demomodus med eksempellister. Ingen ekte Flows startes.</p>':'')+
     '<label class="field">Overskrift<input type="text" maxlength="28" name="title" placeholder="Musikk" value="'+safe(m?.name||'Musikk')+'"></label>'+
-    select('speaker','Høyttaler i Homey',catalog.speakers,m?.speaker,'Ingen · bruk bare Flows')+
-    '<p class="hint">Velg en høyttaler for låtinfo, omslag og avspillingsknapper der dette støttes.</p>'+
+    (m?'<p class="hint">Velg høyttalere ved siden av Spillelister i minispilleren.</p>':
+      '<h3>Høyttalere</h3>'+speakerOptions(catalog.speakers,[]))+
     '<section class="sonosSetup" hidden><label class="checkrow"><input type="checkbox" name="sonos"><span>Vis Sonos-lister og favoritter</span></label>'+
     '<p class="hint">Hent listene via Homey på begge telefonene. Testen leser bare listene.</p>'+
     '<button type="button" class="text" id="sonosTest">'+icon('signal',18)+'Test Sonos</button>'+
@@ -142,7 +254,7 @@ export function editor(m,catalog,demo){
     '<label class="search">'+icon('search',20)+'<input type="search" id="musicSearch" placeholder="Søk i Flows" aria-label="Søk i Flows"></label>'+
     '<div class="musicChoices menugroup">'+flows.map(f=>'<label class="pickrow">'+glyph('music',19)+'<span>'+safe(f.name)+'<small>'+(f.kind==='advancedflow'?'Advanced Flow':'Flow')+'</small></span><input type="checkbox" data-track="'+safe(f.id)+'"></label>').join('')+
     '<p class="center" id="noMusic">'+(flows.length?'Ingen treff':'Fant ingen Flows som kan startes manuelt.')+'</p></div></details>'+
-    '<h3>Volum</h3><p class="hint">Hvert trykk starter valgt Flow én gang. Volumtrinnene bestemmes i Homey.</p>'+flowSelect('down')+flowSelect('up')+
+    '<h3>Volum</h3><p class="hint">Hvert trykk starter valgt Flow én gang. Uten en Flow brukes høyttalernes egne volumknapper hvis de finnes.</p>'+flowSelect('down')+flowSelect('up')+
     '<details class="overrides"><summary>Avspillingsknapper</summary><p class="hint">Velg en Flow for å overstyre en knapp, eller hvis høyttaleren mangler støtte. Midtknappen kan kobles til en Flow som veksler mellom avspilling og pause.</p>'+
     flowSelect('prev')+flowSelect('toggle')+flowSelect('next')+'</details>'+
     '<p class="note">'+icon('info',19)+'<span>Alle med tilgang til Huset kan starte disse Flowene med ett trykk. Fjern alle valg for å skjule musikkseksjonen.</span></p>'+
@@ -156,23 +268,26 @@ export function mountEditor(m,catalog,discover){
   const choices=Array.from(form.querySelectorAll('[data-track]'));
   const source=new Map(catalog.items.filter(shortcut).map(f=>[f.id,f.name]));
   const search=form.querySelector('#musicSearch');
-  const speaker=form.elements.speaker,sonos=form.elements.sonos;
+  let outputs=speakerIds(m);
+  const sonos=form.elements.sonos;
   const test=form.querySelector('#sonosTest'),status=form.querySelector('#sonosStatus');
   let attempt=0;
-  function speakerChanged(){
+  function speakerChanged(ids,flags){
+    if(flags)form.querySelector('[type=submit]').disabled=flags.invalid;
     attempt++;
-    const current=catalog.speakers.find(s=>s.id===speaker.value);
-    form.querySelector('.sonosSetup').hidden=!speaker.value;
-    sonos.checked=(speaker.value===m?.speaker?m.sonos:undefined)??!!current?.sonos;
+    outputs=ids;
+    const current=catalog.speakers.find(s=>s.id===ids[0]);
+    form.querySelector('.sonosSetup').hidden=!ids.length;
+    sonos.checked=(ids[0]&&ids[0]===m?.speaker?m.sonos:undefined)??!!current?.sonos;
     test.disabled=false;status.replaceChildren();
   }
-  speaker.addEventListener('change',speakerChanged);
-  speakerChanged();
+  if(m)speakerChanged(outputs);
+  else trackSpeakers(form,outputs,catalog.speakers,speakerChanged);
   test.addEventListener('click',async()=>{
     const n=++attempt;
     test.disabled=true;status.textContent='Henter fra Homey …';
     try{
-      const {entries,notices}=await discover(speaker.value);
+      const {entries,notices}=await discover(outputs[0]);
       if(n!==attempt||!form.isConnected)return;
       const lists=entries.filter(x=>x.kind==='playlist').length,favs=entries.length-lists;
       const result=lists+(lists===1?' spilleliste':' spillelister')+' og '+favs+(favs===1?' favoritt':' favoritter');
@@ -226,8 +341,8 @@ export function mountEditor(m,catalog,discover){
     check(entries.every(p=>p.name.trim()),'Gi alle spillelistene et navn.');
     const controls={};
     for(const key of Object.keys(names))if(data.get(key))controls[key]=data.get(key);
-    if(!data.get('speaker')&&!entries.length&&!Object.keys(controls).length)return null;
-    return musicLayout({name:data.get('title').trim()||'Musikk',speaker:data.get('speaker'),sonos:data.has('sonos'),pins:m?.pins,lists:entries,controls});
+    if(!outputs.length&&!entries.length&&!Object.keys(controls).length)return null;
+    return musicLayout({name:data.get('title').trim()||'Musikk',speaker:outputs[0]||'',speakers:outputs,sonos:data.has('sonos'),pins:m?.pins,lists:entries,controls});
   };
 }
 
@@ -235,7 +350,7 @@ export function mountEditor(m,catalog,discover){
 // A closed dialog or a late search response cannot replace newer choices.
 export function sonosSheet(b,demo){
   const flows=b.music.lists.length;
-  return '<section id="sonosBrowser"><div class="sonosTop"><div>'+icon('speaker',20)+'<strong>'+safe(b.media?.name||b.music.name)+(demo?' · Demo':'')+'</strong></div>'+
+  return '<section id="sonosBrowser"><div class="sonosTop"><div>'+icon('speaker',20)+'<strong>'+safe(speakerLabel(b))+(demo?' · Demo':'')+'</strong></div>'+
     '<button type="button" class="text" id="reloadSonos">'+icon('reload',17)+'Oppdater</button></div>'+
     '<label class="search">'+icon('search',20)+'<input id="librarySearch" type="search" maxlength="100" placeholder="Søk i spillelister og favoritter" aria-label="Søk i spillelister og favoritter"></label>'+
     '<div class="segments" aria-label="Vis musikk">'+[['all','Alle'],['playlist','Lister'],['favorite','Favoritter'],...(flows?[['flow','Flows']]:[])].map(([id,name])=>
