@@ -1,4 +1,4 @@
-import {credentials,check,lamp} from './homey.js?v=7';
+import {credentials,check,lamp,validBlockId} from './homey.js?v=8';
 
 const prefix='webapps.huset.';
 export const ios=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
@@ -8,6 +8,9 @@ export const memorable=installed&&window.isSecureContext&&!!window.crypto?.subtl
 export function getDemo(){
   try{
     const saved=JSON.parse(localStorage.getItem(prefix+'demo'));
+    if(saved?.schema===2&&Array.isArray(saved.blocks)&&saved.blocks.every(b=>
+      b&&validBlockId(b.id,b.type)&&typeof b.name==='string'&&
+      (b.type==='music'||Array.isArray(b.items)&&b.items.every(t=>t&&typeof t.id==='string'&&/^[a-zA-Z0-9_-]+$/.test(t.id)))))return saved;
     if(saved?.schema===1&&Array.isArray(saved.tiles)&&typeof saved.name==='string'&&saved.tiles.every(t=>t&&typeof t.id==='string'&&typeof t.name==='string'&&typeof t.room==='string'&&/^[a-zA-Z0-9_-]+$/.test(t.id))){
       if(!Array.isArray(saved.moods))saved.moods=demoMoods();
       return saved;
@@ -57,7 +60,13 @@ export async function recall(){
     const raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:record.iv},record.key,record.cipher);
     const c=JSON.parse(new TextDecoder().decode(raw));
     const saved={...credentials(c.host,c.token,c.owner,c.nickname),variable:c.variable};
-    if(!saved.owner&&Array.isArray(c.outputIds)&&c.outputIds.length)saved.outputIds=c.outputIds;
+    if(!saved.owner){
+      saved.outputs={};
+      if(Array.isArray(c.outputIds)&&c.outputIds.length)saved.outputs.music=c.outputIds;
+      for(const [id,ids] of Object.entries(c.outputs||{})){
+        if(validBlockId(id,'music')&&Array.isArray(ids)&&ids.length)saved.outputs[id]=ids;
+      }
+    }
     return saved;
   }catch{throw new Error('Kunne ikke åpne den lokale nøkkelen. Koble til på nytt.')}
 }

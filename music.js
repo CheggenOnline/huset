@@ -1,5 +1,5 @@
 import {icon} from './icons.js';
-import {check,cover,musicLayout,shortcut,speakerIds} from './homey.js?v=7';
+import {check,cover,musicLayout,shortcut,speakerIds} from './homey.js?v=8';
 
 const safe=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const paths={
@@ -82,7 +82,7 @@ export function player(b,headings,offline,last){
     return '<button type="button" data-do="'+(browse?'playlists':'musicCmd')+'" data-id="'+key+'" aria-label="'+label+'" title="'+label+'" '+
       (offline||(!ready&&!browse)?'disabled':'')+'>'+glyph(glyphName,key==='toggle'?26:23)+'</button>';
   };
-  return '<section class="music" data-section="music" aria-label="Musikk">'+(headings?'<h2>'+safe(m.name)+'</h2>':'')+
+  return '<section class="music" data-section="music" data-block="'+safe(b.id)+'" aria-label="'+safe(b.name)+'">'+(headings?'<h2>'+safe(b.name)+'</h2>':'')+
     '<div class="musicPanel"><div class="playerFace"><canvas class="coverGlow" hidden aria-hidden="true"></canvas>'+
     '<div class="sleeve" aria-hidden="true"><div class="record"></div><canvas class="coverArt" hidden></canvas></div>'+
     '<div class="track"><div><strong title="'+safe(title)+'">'+safe(title)+'</strong><small>'+safe(detail)+'</small></div>'+
@@ -114,34 +114,52 @@ export function listSheet(m,last){
   return flowRows(m.lists,last)+'<p class="hint">Trykk på en spilleliste for å starte den.</p>';
 }
 
-let artKey='',image=null,loading=false,failedAt=0,artGeneration=0;
+// Cache artwork per media source. A late request can paint only the
+// canvases still assigned to its source, even after reordering the players.
+const art=new Map();
 export function clearCover(){
-  image?.close();image=null;loading=false;failedAt=0;artKey='';artGeneration++;
+  for(const item of art.values())item.image?.close();
+  art.clear();
 }
-export async function paintCover(c,s){
-  const info=s?.image;
-  if(!c||!info?.id||!document.querySelector('.coverArt')){clearCover();return}
-  const key=JSON.stringify([c.host,info.id,info.updated,s.track,s.album,s.artist]);
-  if(key!==artKey){clearCover();artKey=key}
-  if(loading||Date.now()-failedAt<60000)return;
-  const generation=artGeneration;
+export function paintCovers(c,blocks){
+  const wanted=new Map();
+  for(const b of blocks){
+    const s=b.media,info=s?.image;
+    if(!c||!b.music||!info?.id)continue;
+    const el=document.querySelector('.music[data-block="'+b.id+'"]');
+    if(!el)continue;
+    const key=JSON.stringify([c.host,info.id,info.updated,s.track,s.album,s.artist]);
+    if(!wanted.has(key))wanted.set(key,{id:info.id,roots:[]});
+    wanted.get(key).roots.push(el);
+  }
+  for(const [key,item] of art){
+    if(!wanted.has(key)){item.image?.close();art.delete(key)}
+  }
+  for(const [key,{id,roots}] of wanted){
+    const item=art.get(key)||{};
+    item.roots=roots;art.set(key,item);
+    if(!item.loading&&(!item.failedAt||Date.now()-item.failedAt>60000))paintCover(c,id,key,item);
+  }
+}
+async function paintCover(c,id,key,item){
   try{
-    if(!image){
-      loading=true;
-      const blob=await cover(c,info.id);
-      const bitmap=await createImageBitmap(blob);
-      if(generation!==artGeneration){bitmap.close();return}
-      image=bitmap;
+    if(!item.image){
+      item.loading=true;
+      const bitmap=await createImageBitmap(await cover(c,id));
+      if(art.get(key)!==item){bitmap.close();return}
+      item.image=bitmap;
     }
-    for(const canvas of document.querySelectorAll('.sleeve canvas,.coverGlow')){
+    const {image}=item;
+    for(const el of item.roots)for(const canvas of el.querySelectorAll('.sleeve canvas,.coverGlow')){
+      if(!canvas.hidden)continue;
       const side=canvas.classList.contains('coverGlow')?36:320;
       const cut=Math.min(image.width,image.height);
       canvas.width=side;canvas.height=side;
       canvas.getContext('2d').drawImage(image,(image.width-cut)/2,(image.height-cut)/2,cut,cut,0,0,side,side);
       canvas.hidden=false;
     }
-  }catch{if(generation===artGeneration)failedAt=Date.now()}
-  finally{if(generation===artGeneration)loading=false}
+  }catch{item.failedAt=Date.now()}
+  finally{item.loading=false}
 }
 
 function primarySelect(options,main='',allowFlows=false){
@@ -214,7 +232,7 @@ export function withSpeakers(m,ids,options){
 
 // Keep uncommitted choices in this dialog. A refresh cannot silently overwrite
 // somebody else's edits because saveBoard checks the original revision.
-export function editor(m,catalog,demo){
+export function editor(m,catalog,demo,name){
   const flows=catalog.items.filter(shortcut).sort((x,y)=>x.name.localeCompare(y.name,'nb'));
   const option=(id,label,current)=>'<option value="'+safe(id)+'"'+(current===id?' selected':'')+'>'+safe(label)+'</option>';
   function select(key,label,items,current,placeholder){
@@ -224,9 +242,8 @@ export function editor(m,catalog,demo){
   }
   const flowSelect=key=>select(key,names[key],flows,m?.controls[key],'Bruk høyttaler hvis mulig');
   return '<form id="musicForm">'+(demo?'<p class="hint">Demomodus med eksempellister. Ingen ekte Flows startes.</p>':'')+
-    '<label class="field">Overskrift<input type="text" maxlength="28" name="title" placeholder="Musikk" value="'+safe(m?.name||'Musikk')+'"></label>'+
-    (m?'<p class="hint">Velg høyttalere ved siden av Spillelister i minispilleren.</p>':
-      primarySelect(catalog.speakers,'',true)+'<p class="hint">Legg til flere rom fra Høyttalere i minispilleren.</p>')+
+    '<label class="field">Navn på seksjonen<input type="text" maxlength="40" name="title" required value="'+safe(name)+'"></label>'+
+    primarySelect(catalog.speakers,m?.speaker||'',true)+'<p class="hint">Legg til flere rom fra Høyttalere i minispilleren.</p>'+
     '<section class="sonosSetup" hidden><label class="checkrow"><input type="checkbox" name="sonos"><span>Vis Sonos-lister og favoritter</span></label>'+
     '<p class="hint">Hent listene via Homey på begge telefonene. Testen leser bare listene.</p>'+
     '<button type="button" class="text" id="sonosTest">'+icon('signal',18)+'Test Sonos</button>'+
@@ -241,8 +258,7 @@ export function editor(m,catalog,demo){
     '<details class="overrides"><summary>Avspillingsknapper</summary><p class="hint">Velg en Flow for å overstyre en knapp, eller hvis høyttaleren mangler støtte. Midtknappen kan kobles til en Flow som veksler mellom avspilling og pause.</p>'+
     flowSelect('prev')+flowSelect('toggle')+flowSelect('next')+'</details>'+
     '<p class="note">'+icon('info',19)+'<span>Alle med tilgang til Huset kan starte disse Flowene med ett trykk. Fjern alle valg for å skjule musikkseksjonen.</span></p>'+
-    '<div class="stickyActions"><button type="submit" class="primary">Lagre musikk</button></div></form>'+
-    (m?'<button class="deleteLink" data-do="musicRemove">'+icon('bin',19)+'Fjern musikkseksjonen</button>':'');
+    '<div class="stickyActions"><button type="submit" class="primary">Lagre musikk</button></div></form>';
 }
 export function mountEditor(m,catalog,discover){
   const form=document.querySelector('#musicForm');
@@ -264,7 +280,7 @@ export function mountEditor(m,catalog,discover){
     test.disabled=false;status.replaceChildren();
   }
   speakerChanged(outputs);
-  form.elements.mainOutput?.addEventListener('change',e=>speakerChanged(e.target.value?[e.target.value]:[]));
+  form.elements.mainOutput?.addEventListener('change',e=>speakerChanged(e.target.value===m?.speaker?speakerIds(m):e.target.value?[e.target.value]:[]));
   test.addEventListener('click',async()=>{
     const n=++attempt;
     test.disabled=true;status.textContent='Henter fra Homey …';
@@ -320,6 +336,7 @@ export function mountEditor(m,catalog,discover){
   search.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();search.blur()}});
   inputFilter();paint();
   return data=>{
+    check(data.get('title').trim(),'Gi seksjonen et navn.');
     check(entries.every(p=>p.name.trim()),'Gi alle spillelistene et navn.');
     const controls={};
     for(const key of Object.keys(names))if(data.get(key))controls[key]=data.get(key);

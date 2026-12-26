@@ -28,17 +28,23 @@ Koden ble flyttet fra [webapps/huset](https://github.com/CheggenOnline/webapps/t
 
 ## Tilpass dashboardet
 
-Som administrator åpner du tannhjulet. Innhold, rekkefølge og utseende deles med begge telefonene.
+Som administrator åpner du **Innstillinger → Rediger oppsett**. Oppsettet er felles for begge telefonene.
 
-- **Rediger oppsett** viser alle fire seksjonene. Flytt hele seksjoner med pilene. Trykk på Flows, Enheter eller Moods for å flytte kortene i seksjonen. Trykk på Musikk for å redigere spilleren. Velg **Lagre rekkefølge** før du går videre.
-- **Flows**, **Enheter** og **Moods** har egne valglister. Kryss av eller fjern avkryssingen, og trykk **Lagre valg**. Bruk **Vis valgte** for å finne et kort og blyanten for å tilpasse det. **Fjern alle valg** tømmer den aktuelle seksjonen når du lagrer. Innholdet blir værende i Homey, og eventuelle koblinger til samme Flow under Musikk beholdes.
-- **Musikk** styrer spilleren, spillelistene og volumknappene. Du kan skjule spilleren ved å fjerne alle valg og lagre, eller ved å bruke **Fjern musikkseksjonen**.
+1. Trykk **Legg til seksjon** øverst. Velg **Enheter**, **Flows**, **Moods** eller **Musikk**, skriv et navn og trykk **Legg til seksjon**. Den nye blokken legges nederst i oppsettet.
+2. Trykk **Rediger** på blokken. Endre eventuelt navnet og velg innhold. For enheter, Flows og Moods kan du søke, bruke **Vis valgte** eller **Fjern alle valg** og trykke **Lagre valg**. Blyanten lar deg tilpasse et lagret kort. For musikk velger du høyttaler, spillelister og knapper og trykker **Lagre musikk**.
+3. Flytt seksjonene med pilene. Trykk på navnet til en seksjon med kort for å endre rekkefølgen på kortene. Velg **Lagre rekkefølge** når du er ferdig. Spillelister flyttes under **Rediger** i den enkelte musikkseksjonen.
 
-Tomme seksjoner skjules automatisk. Du finner dem fortsatt under tannhjulet, også hvis hele dashboardet er tomt.
+Du kan ha flere seksjoner av samme type. Et lys kan for eksempel vises i både «Stue» og «Favoritter». Lysstatusen er felles, mens kortnavn, symbol og plassering kan være forskjellige. Hver musikkseksjon har egne høyttalervalg, spillelister, festede Sonos-valg og knappekoblinger.
+
+Tomme seksjoner vises bare under **Rediger oppsett**. Du kan fylle dem senere. **Rediger → Fjern seksjon** ber om bekreftelse før blokken fjernes fra begge telefonene. Kort i andre seksjoner og innholdet i Homey beholdes.
+
+### Ved oppdatering
+
+Åpne den oppdaterte versjonen på begge telefonene. Huset leser de eksisterende seksjonene i samme rekkefølge. Når oppsettet krever flere eller egendefinerte seksjoner, lagres det i nytt format i den samme Homey-variabelen. En eldre versjon kan ikke lese eller overskrive dette formatet. Lukk og åpne appen på nytt hvis en telefon fortsatt viser den gamle menyen.
 
 ### Virtuelle trykknapper
 
-Åpne **Innstillinger → Enheter**, søk etter knappens navn og velg **Lagre valg**. En trykknapp har ingen av/på-status. I begge flisvisningene sender et trykk på flisen én aktivering til Homey. Du kan slå på **Be om bekreftelse før bruk** med blyanten i enhetslisten. Huset viser knapper som Homey lar deg aktivere og som har en entydig knappfunksjon.
+Velg **Rediger** på en enhetsseksjon under **Rediger oppsett**, søk etter knappens navn og velg **Lagre valg**. En trykknapp har ingen av/på-status. I begge flisvisningene sender et trykk på flisen én aktivering til Homey. Du kan slå på **Be om bekreftelse før bruk** med blyanten i enhetslisten. Huset viser knapper som Homey lar deg aktivere og som har en entydig knappfunksjon.
 
 ## Appearance
 
@@ -48,13 +54,13 @@ Slå av **Vis overskrifter** for å skjule alle seksjonsnavn, inkludert den egen
 
 ## Moods
 
-Administrator velger eksisterende stemninger fra Homey under **Innstillinger → Moods**. Trykk på en flis for å aktivere stemningen. Fargen er et kjennetegn du kan endre med blyanten. Den viser ikke om stemningen er aktiv.
+Administrator velger eksisterende stemninger fra Homey ved å trykke **Rediger** på en Moods-seksjon under **Rediger oppsett**. Trykk på en flis for å aktivere stemningen. Fargen er et kjennetegn du kan endre med blyanten. Den viser ikke om stemningen er aktiv.
 
 Administrator trenger **Vis Moods** for å hente listen. Hver telefon som skal aktivere stemninger trenger **Still inn Moods**. Huset bruker [Homeys egne funksjoner for Moods](https://athombv.github.io/node-homey-api/HomeyAPIV3Local.ManagerMoods.html). Appen lagrer kun flisens ID, navn, rom, farge og innstillinger for bekreftelse.
 
 ## Velg høyttalere
 
-Trykk **Høyttalere** ved siden av **Spillelister** i minispilleren. Velg **Hovedhøyttaler** øverst. Valget lagres med en gang og bestemmer hvilken høyttaler som viser låtinfo og omslag. Å bytte hovedhøyttaler flytter ingen rom i Sonos. Hvis spilleren er skjult, kan administrator legge den til og velge første høyttaler under **Innstillinger → Musikk**.
+Trykk **Høyttalere** ved siden av **Spillelister** i minispilleren. Velg **Hovedhøyttaler** øverst. Valget lagres med en gang og bestemmer hvilken høyttaler som viser låtinfo og omslag. Å bytte hovedhøyttaler flytter ingen rom i Sonos. Hvis spilleren er skjult, kan administrator velge **Rediger** på en musikkseksjon under **Rediger oppsett** og velge den første høyttaleren der.
 
 Administratorens valg er felles. Et medlem kan velge andre høyttalere på egen telefon og trykke **Bruk felles valg igjen** for å følge administratorens valg. Når telefonen husker tilkoblingen, husker den også medlemmets valg.
 
@@ -69,7 +75,7 @@ For én høyttaler bruker Huset enhetens volumstyring i Homey. For en Sonos-grup
 ## Sonos gjennom Homey
 
 1. Velg høyttalere fra [Sonos-appen i Homey](https://homey.app/no-no/app/com.sonos/) i minispilleren. Huset viser Sonos-lister automatisk når det gjenkjenner høyttalerne.
-2. Under **Innstillinger → Musikk** kan administrator slå av eller på **Vis Sonos-lister og favoritter** og velge **Lagre musikk**. **Test Sonos** teller spillelister og favoritter på hovedhøyttaleren uten å starte avspilling.
+2. Under **Rediger oppsett** kan administrator trykke **Rediger** på en musikkseksjon, slå av eller på **Vis Sonos-lister og favoritter** og velge **Lagre musikk**. **Test Sonos** teller spillelister og favoritter på hovedhøyttaleren uten å starte avspilling.
 3. Åpne **Spillelister** i minispilleren. Trykk på et navn for å spille på de valgte høyttalerne. Administrator kan trykke på stjernen for å feste valget øverst på begge telefonene.
 
 Alle høyttalere står under hovedhøyttaleren. Raden for hovedhøyttaleren er grå. Trykk **Legg til i gruppe** på et annet rom. Huset bruker [Homeys gruppekort](https://homey.app/no-no/app/com.sonos/) for å legge akkurat den høyttaleren til i gruppen til hovedhøyttaleren. Knappen viser **Lagt til** når Homey har bekreftet. Menyen forblir åpen, så du kan legge til flere rom etter tur. Hvis Homey og Sonos bruker forskjellige navn, kan du bli bedt om å velge riktig spiller på raden.
@@ -84,7 +90,7 @@ Huset bruker samme Homey-tilkobling som før. Sonos-valgene og avspillingskomman
 
 ## Musikk og egne Flows
 
-Under **Innstillinger → Musikk → Legg til spillelister** kan du søke opp vanlige og avanserte Flows som kan startes manuelt. Disse snarveiene kan kombineres med de automatiske Sonos-listene. Endre visningsnavn og flytt snarveiene med pilene.
+Velg **Rediger** på en musikkseksjon under **Rediger oppsett**. Under **Legg til spillelister** kan du søke opp vanlige og avanserte Flows som kan startes manuelt. Disse snarveiene kan kombineres med de automatiske Sonos-listene. Endre visningsnavn og flytt snarveiene med pilene.
 
 Velg hver sin Flow for **Volum ned** og **Volum opp**. Velg **Lagre musikk**. Begge telefonene kan nå starte de valgte Flowene med ett trykk. Velg kun handlinger som er trygge å kjøre uten ekstra bekreftelse. En administrator trenger å kunne se Flows, og begge telefonene må kunne starte Flows.
 

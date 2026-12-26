@@ -1,20 +1,21 @@
 import {icon} from './icons.js';
-import {appearance,sectionOrder,shortcut,moodTones} from './homey.js?v=7';
+import {appearance,shortcut,moodTones,sectionNames} from './homey.js?v=8';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
-export const names={devices:'Enheter',flows:'Flows',music:'Musikk',moods:'Moods'};
+export const names=sectionNames;
 export const symbols={devices:'devices',flows:'play',music:'speaker',moods:'sunrise'};
-export const actions={devices:'editDevices',flows:'editFlows',music:'musicEdit',moods:'editMoods'};
-export const groupOf=t=>t.kind==='mood'?'moods':shortcut(t)?'flows':'devices';
-export function group(board,key){
-  if(key==='music')return board.music?[board.music]:[];
-  if(key==='moods')return board.moods||[];
-  return board.tiles.filter(t=>groupOf(t)===key);
+export function newForm(){
+  return '<form id="sectionForm"><fieldset class="sectionTypes"><legend>Type seksjon</legend>'+
+    ['devices','flows','moods','music'].map(type=>'<label><input type="radio" name="type" value="'+type+'" required '+
+      (type==='devices'?'checked':'')+'><span>'+icon(symbols[type],22)+names[type]+'</span></label>').join('')+
+    '</fieldset><label class="field">Navn på seksjonen<input name="name" type="text" required maxlength="40" placeholder="For eksempel Stue"></label>'+
+    '<button type="submit" class="primary">Legg til seksjon</button></form>';
 }
-export function replaceGroup(board,key,items){
-  if(key==='moods')return {...board,moods:items};
-  // Keep other groups, including any independent references to the same Flow in music.
-  return {...board,tiles:board.tiles.filter(t=>groupOf(t)!==key).concat(items)};
+export function nameField(block){
+  return '<label class="field">Navn på seksjonen<input type="text" name="sectionName" maxlength="40" required value="'+esc(block.name)+'"></label>';
+}
+export function removeButton(){
+  return '<button type="button" class="deleteLink" data-do="removeSection">'+icon('bin',18)+'Fjern seksjon</button>';
 }
 export function moodDot(tone){
   return '<b class="moodDot tone-'+(Object.hasOwn(moodTones,tone)?tone:'gold')+'" aria-hidden="true"></b>';
@@ -50,15 +51,15 @@ const subtitle=t=>t.kind==='button'?t.room+' · Trykknapp':t.room||(t.kind==='ad
 
 // Build the list from the saved selection first. A temporarily unavailable item
 // stays selectable, and custom names, icons and confirmations survive edits.
-export function selection(board,key,catalog){
-  const saved=group(board,key);
+export function selection(block,catalog){
+  const saved=block.items;
   const source=new Map(catalog.items.map(t=>[t.id,t]));
   const selected=new Set(saved.map(t=>t.id));
   const items=[...saved,...catalog.items.filter(t=>!selected.has(t.id))];
-  return {key,items,source,original:selected,chosen:new Set(selected),onlyChosen:false};
+  return {id:block.id,key:block.type,name:block.name,title:block.name,items,source,original:selected,chosen:new Set(selected),onlyChosen:false};
 }
 export function selectionChanged(p){
-  return p.chosen.size!==p.original.size||[...p.chosen].some(id=>!p.original.has(id));
+  return p.name!==p.title.trim()||p.chosen.size!==p.original.size||[...p.chosen].some(id=>!p.original.has(id));
 }
 export function pickerRows(p,query){
   const q=query.trim().toLocaleLowerCase('nb');
@@ -78,8 +79,8 @@ export function pickerRows(p,query){
 }
 
 export function startOrder(board){
-  const sections=sectionOrder(board.sections);
-  const ids=Object.fromEntries(sections.filter(k=>k!=='music').map(k=>[k,group(board,k).map(t=>t.id)]));
+  const sections=board.blocks.map(b=>b.id);
+  const ids=Object.fromEntries(board.blocks.map(b=>[b.id,(b.items||[]).map(t=>t.id)]));
   return {sections,ids,open:new Set(),original:JSON.stringify([sections,ids])};
 }
 export const orderChanged=order=>JSON.stringify([order.sections,order.ids])!==order.original;
@@ -89,12 +90,13 @@ export function move(order,key,id,step){
   if(n>=0&&list[to]) [list[n],list[to]]=[list[to],list[n]];
 }
 export function applyOrder(board,order){
-  const byId=new Map([...board.tiles,...(board.moods||[])].map(t=>[t.id,t]));
-  const items=key=>order.ids[key].map(id=>byId.get(id));
-  const flows=items('flows'),devices=items('devices');
-  let f=0,d=0;
-  return {...board,sections:[...order.sections],moods:items('moods'),
-    tiles:board.tiles.map(t=>shortcut(t)?flows[f++]:devices[d++])};
+  const blocks=new Map(board.blocks.map(b=>[b.id,b]));
+  return {...board,blocks:order.sections.map(id=>{
+    const b=blocks.get(id);
+    if(!b.items)return b;
+    const items=new Map(b.items.map(t=>[t.id,t]));
+    return {...b,items:order.ids[id].map(key=>items.get(key))};
+  })};
 }
 function arrows(group,list,id,label){
   const n=list.indexOf(id);
@@ -102,23 +104,26 @@ function arrows(group,list,id,label){
     '" aria-label="Flytt '+esc(label)+(i?' ned':' opp')+'" '+((i?n===list.length-1:n===0)?'disabled':'')+'>'+icon(action,19)+'</button>').join('');
 }
 export function orderRows(board,order){
-  const byId=new Map([...board.tiles,...(board.moods||[])].map(t=>[t.id,t]));
+  const blocks=new Map(board.blocks.map(b=>[b.id,b]));
+  if(!blocks.size)return '<p class="hint center">Legg til den første seksjonen for å komme i gang.</p>';
   return order.sections.map(key=>{
-    const ids=order.ids[key]||[];
-    const count=ids.length;
-    const secondary=key==='music'?board.music?.name:count?count+' valgt':'';
-    const expanded=order.open.has(key);
-    const action=count?'expandSection':actions[key];
+    const b=blocks.get(key),ids=order.ids[key];
+    if(!b)return '';
+    const name=esc(b.name),count=ids.length,expanded=order.open.has(key);
+    const info=b.music?b.media?.name||'Spillelister og Flows':count?count+' valgt':'Tom · skjult';
+    const action=count?'expandSection':'editSection';
     const heading='<div class="orderRow sectionRow"><button type="button" data-do="'+action+'" data-id="'+key+'" '+
-      (count?'aria-expanded="'+expanded+'" aria-controls="children-'+key+'"':'')+'><b>'+icon(symbols[key],20)+'</b><span><strong>'+names[key]+
-      '</strong><small>'+esc(secondary||'Ingen valgt · skjult')+'</small></span>'+icon(count?(expanded?'up':'down'):key==='music'&&board.music?'edit':'plus',16)+'</button>'+
-      arrows('sections',order.sections,key,'seksjonen '+names[key])+'</div>';
+      (count?'aria-expanded="'+expanded+'" aria-controls="children-'+key+'"':'')+'><b>'+icon(symbols[b.type],20)+'</b><span><strong id="sectionName-'+key+'">'+name+
+      '</strong><small>'+esc((b.name===names[b.type]?'':names[b.type]+' · ')+info)+'</small></span>'+(count?icon(expanded?'up':'down',16):'')+'</button>'+
+      arrows('sections',order.sections,key,'seksjonen '+b.name)+'</div>';
+    const byId=new Map((b.items||[]).map(t=>[t.id,t]));
     const children=count?'<div id="children-'+key+'" class="childRows" '+(expanded?'':'hidden')+'>'+ids.map(id=>{
       const t=byId.get(id);
       if(!t)return '';
       return '<div class="orderRow"><button data-do="edit" data-id="'+esc(id)+'">'+itemSymbol(t)+
         '<span>'+esc(t.name)+'<small>'+esc(subtitle(t))+'</small></span></button>'+arrows(key,ids,id,t.name)+'</div>';
     }).join('')+'</div>':'';
-    return '<div class="orderBlock menugroup">'+heading+children+'</div>';
+    return '<div class="orderBlock menugroup" data-block="'+key+'">'+heading+children+
+      '<button class="editSection" type="button" data-do="editSection" data-id="'+key+'" aria-describedby="sectionName-'+key+'">'+icon('edit',16)+'Rediger</button></div>';
   }).join('');
 }

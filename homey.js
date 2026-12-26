@@ -85,7 +85,7 @@ async function request(c,path,method='GET',body,image=false,group=false){
       throw new Error('API-nøkkelen mangler tilgang til å '+scope+'.');
     }
     if(res.status===429)throw new Error('Homey er opptatt. Vent litt før du prøver igjen.');
-    if(res.status===404&&path.startsWith('moods/'))throw new Error(write?'Fant ikke denne stemningen i Homey. Velg Moods på nytt under Innstillinger.':'Denne Homey-en har ikke Moods tilgjengelig.');
+    if(res.status===404&&path.startsWith('moods/'))throw new Error(write?'Fant ikke denne stemningen i Homey. Velg Moods på nytt i Rediger oppsett.':'Denne Homey-en har ikke Moods tilgjengelig.');
     if(res.status===404&&path.startsWith('flow/')&&write)throw new Error('Fant ikke denne Flowen. Kontroller musikkoppsettet eller snarveien.');
     if(res.status===404)throw new Error('Fant ikke Homey, oppsettet eller enheten. Sjekk adressen og innstillingene.');
     if(!res.ok)throw new Error('Homey svarte med feil '+res.status+'. Sjekk rettighetene og tilkoblingen.');
@@ -206,28 +206,63 @@ function str(input,max){
   check(typeof input==='string'&&input.trim().length>=1&&input.trim().length<=max,'Ugyldig navn i oppsettet.');
   return input.trim();
 }
-// Allowlist the fields explicitly. The panel must not carry credentials, addresses or commands.
+
+export const sectionNames={devices:'Enheter',flows:'Flows',moods:'Moods',music:'Musikk'};
+export const itemType=t=>t.kind==='mood'?'moods':shortcut(t)?'flows':'devices';
+
+// Original panels have one section per type. Convert in memory, keeping
+// the original identifiers for speaker preferences and existing shortcuts.
+export function originalBlocks(input){
+  return sectionOrder(input.sections).map(type=>{
+    const block={id:type,type,name:sectionNames[type]};
+    if(type==='music')return {...block,name:input.music?.name||block.name,music:input.music??null,media:input.media??null};
+    const items=type==='moods'?(input.moods||[]).map(t=>({...t,kind:'mood'})):input.tiles.filter(t=>itemType(t)===type);
+    return {...block,items};
+  });
+}
+
+// Only layout fields belong in Homey Logic. Never store live media,
+// capability values, local speaker overrides or credentials.
+function card(t,type){
+  check(t&&typeof t.id==='string'&&itemType(t)===type,'Kortet passer ikke i denne seksjonen.');
+  if(type==='moods'){
+    check(/^m_[a-zA-Z0-9_-]{1,100}$/.test(t.id),'Ugyldig Mood i oppsettet.');
+    return {id:t.id,kind:'mood',name:str(t.name,60),room:str(t.room,36),
+      tone:Object.hasOwn(moodTones,t.tone)?t.tone:'gold',confirm:t.confirm===true};
+  }
+  check(validId.test(t.id)&&t.id.length>=3&&Object.hasOwn(symbolNames,t.icon)&&
+    ['switch','button','sensor','flow','advancedflow'].includes(t.kind)&&
+    t.id.startsWith(t.kind==='flow'?'f_':t.kind==='advancedflow'?'a_':'d_'),'Fant et ugyldig kort i oppsettet.');
+  return {id:t.id,name:str(t.name,60),room:shortcut(t)?'':str(t.room,36),icon:t.icon,kind:t.kind,confirm:t.confirm===true};
+}
+export function validBlockId(id,type){
+  return sectionIds.includes(type)&&(id===type||typeof id==='string'&&/^s_[a-zA-Z0-9_-]{1,64}$/.test(id));
+}
 export function layout(input){
-  check(input?.schema===1&&Array.isArray(input.tiles)&&input.tiles.length<=150&&
-    Number.isSafeInteger(input.rev)&&input.rev>0,'Variabelen '+variableName+' har ukjent innhold. Den blir ikke overskrevet.');
+  const invalid='Variabelen '+variableName+' har ukjent innhold. Den blir ikke overskrevet.';
+  check([1,2].includes(input?.schema)&&Number.isSafeInteger(input.rev)&&input.rev>0,invalid);
+  if(input.schema===1){
+    check(Array.isArray(input.tiles)&&input.tiles.length<=150&&input.tiles.every(t=>t&&t.kind!=='mood')&&
+      Array.isArray(input.moods??[])&&input.blocks===undefined,invalid);
+  }
+  const blocks=input.schema===1?originalBlocks(input):input.blocks;
+  check(Array.isArray(blocks),invalid);
   const ids=new Set();
-  const tiles=input.tiles.map(t=>{
-    check(t&&typeof t.id==='string'&&validId.test(t.id)&&t.id.length>=3&&!ids.has(t.id)&&
-      Object.hasOwn(symbolNames,t.icon)&&['switch','button','sensor','flow','advancedflow'].includes(t.kind)&&
-      t.id.startsWith(t.kind==='flow'?'f_':t.kind==='advancedflow'?'a_':'d_'),'Fant et ugyldig kort i oppsettet.');
-    ids.add(t.id);
-    return {id:t.id,name:str(t.name,60),room:shortcut(t)?'':str(t.room,36),icon:t.icon,kind:t.kind,confirm:t.confirm===true};
+  const clean=blocks.map(b=>{
+    check(b&&validBlockId(b.id,b.type)&&!ids.has(b.id),invalid);
+    ids.add(b.id);
+    const block={id:b.id,type:b.type,name:str(b.name,40)};
+    if(b.type==='music'){
+      check(b.items===undefined,invalid);
+      return {...block,music:b.music==null?null:musicLayout({...b.music,name:block.name})};
+    }
+    check(b.music==null,invalid);
+    check(Array.isArray(b.items)&&b.items.length<=150,'Velg inntil 150 kort i hver seksjon.');
+    const items=b.items.map(t=>card(t,b.type));
+    check(new Set(items.map(t=>t.id)).size===items.length,'Et kort kan bare velges én gang per seksjon.');
+    return {...block,items};
   });
-  const selected=input.moods??[];
-  check(Array.isArray(selected)&&selected.length<=150,'Velg inntil 150 Moods.');
-  const moods=selected.map(m=>{
-    check(m&&typeof m.id==='string'&&/^m_[a-zA-Z0-9_-]{1,100}$/.test(m.id)&&!ids.has(m.id),'Ugyldig Mood i oppsettet.');
-    ids.add(m.id);
-    return {id:m.id,kind:'mood',name:str(m.name,60),room:str(m.room,36),
-      tone:Object.hasOwn(moodTones,m.tone)?m.tone:'gold',confirm:m.confirm===true};
-  });
-  return {schema:1,name:str(input.name,24),rev:input.rev,tiles,moods,sections:sectionOrder(input.sections),
-    appearance:appearance(input.appearance),...(input.music!=null?{music:musicLayout(input.music)}:{})};
+  return {schema:2,name:str(input.name,24),rev:input.rev,appearance:appearance(input.appearance),blocks:clean};
 }
 function parse(v){
   check(v?.name===variableName&&v.type==='string'&&typeof v.value==='string','Sjekk tekstvariabelen '+variableName+' i Homey.');
@@ -245,9 +280,19 @@ function parse(v){
   }
   return layout(data);
 }
+
 function serialize(board){
-  const buttons=board.tiles.flatMap((t,position)=>t.kind==='button'?[{...t,position}]:[]);
-  return JSON.stringify(buttons.length?{...board,tiles:board.tiles.filter(t=>t.kind!=='button'),buttons}:board);
+  // Preserve the old wire format while the four original slots are enough.
+  // A custom layout uses a newer schema, so older clients cannot erase it.
+  if(board.blocks.length!==sectionIds.length||board.blocks.some(b=>b.id!==b.type||
+    b.name!==(b.music?.name||sectionNames[b.type])))return JSON.stringify(board);
+  const blocks=Object.fromEntries(board.blocks.map(b=>[b.type,b]));
+  const tiles=[...blocks.devices.items,...blocks.flows.items];
+  if(tiles.length>150)return JSON.stringify(board);
+  const buttons=tiles.flatMap((t,position)=>t.kind==='button'?[{...t,position}]:[]);
+  return JSON.stringify({schema:1,rev:board.rev,name:board.name,sections:board.blocks.map(b=>b.type),appearance:board.appearance,
+    tiles:tiles.filter(t=>t.kind!=='button'),moods:blocks.moods.items,...(buttons.length?{buttons}:{}),
+    ...(blocks.music.music?{music:blocks.music.music}:{})});
 }
 async function findPanel(c){
   const matches=itemList(await request(c,variablePath)).filter(v=>v.name===variableName);
@@ -280,10 +325,14 @@ async function readLayout(c){
 }
 function mergeLive(board,raw,c){
   const live=new Map(devices(raw).map(d=>[d.id,d]));
-  return {...board,media:playback(raw,board.music,c),tiles:board.tiles.map(t=>{
-    if(shortcut(t))return t;
-    const d=live.get(t.id);
-    return !d||d.kind!==t.kind?{...t,available:false}:{...d,...t};
+
+  return {...board,blocks:board.blocks.map(b=>{
+    if(b.type==='music')return {...b,media:playback(raw,b.music,c,b.id)};
+    if(b.type!=='devices')return b;
+    return {...b,items:b.items.map(t=>{
+      const d=live.get(t.id);
+      return !d||d.kind!==t.kind?{...t,available:false}:{...d,...t};
+    })};
   })};
 }
 export async function read(c){
@@ -332,9 +381,9 @@ function flowKey(id) {
 }
 // The first output remains the source of artwork and playback status. Keep
 // 'speaker' for earlier versions and store the ordered set only for multi-room.
-export function speakerIds(m,c){
+export function speakerIds(m,c,blockId='music'){
   if(!m)return [];
-  const local=c?.owner===false&&c.outputIds;
+  const local=c?.owner===false&&c.outputs?.[blockId];
   const ids=local||m.speakers||(m.speaker?[m.speaker]:[]);
   check(Array.isArray(ids)&&ids.length<=150&&new Set(ids).size===ids.length&&
     ids.every(id=>typeof id==='string'&&validId.test(id)),'Ugyldig høyttalervalg.');
@@ -355,7 +404,7 @@ export function musicLayout(m){
   for(const key of musicButtons)if(m.controls[key])controls[key]=flowKey(m.controls[key]);
   check(!controls.down||controls.down!==controls.up,'Velg forskjellige Flows for volum opp og ned.');
   check(lists.length||speaker||Object.keys(controls).length,'Velg en spilleliste, en høyttaler eller en Flow.');
-  const result={name:str(m.name,28),speaker,lists,controls};
+  const result={name:str(m.name,40),speaker,lists,controls};
   if(ids.length>1)result.speakers=ids;
   if(speaker&&typeof m.sonos==='boolean')result.sonos=m.sonos;
   if(m.pins?.length){
@@ -428,8 +477,8 @@ export function nowPlaying(raw,id){
     playing:typeof playing==='boolean'?playing:null,
     volume:Number.isFinite(volume)&&volume>=0&&volume<=1?Math.round(volume*100):null,can};
 }
-function playback(raw,m,c){
-  const ids=speakerIds(m,c);
+function playback(raw,m,c,blockId){
+  const ids=speakerIds(m,c,blockId);
   if(!ids.length)return null;
   const selected=ids.map(id=>({id,...nowPlaying(raw,id)}));
   const first=selected[0],can={};
@@ -449,7 +498,7 @@ export async function cover(c,id){
 }
 async function currentMusic(c,board){
   const current=await readLayout(c);
-  const m=current.music;
+  const m=current.blocks.find(b=>b.id===board.id&&b.type==='music')?.music;
   check(m&&current.rev===board.rev&&JSON.stringify(m)===JSON.stringify(musicLayout(board.music)),
     'Musikkoppsettet ble endret. Oppdater og prøv igjen.');
   return m;
@@ -458,14 +507,14 @@ export function getSonos(c,speaker,query=''){
   return discover(path=>request(c,path),speaker,query);
 }
 function checkedIds(c,board,m){
-  const ids=speakerIds(m,c);
+  const ids=speakerIds(m,c,board.id);
   check(ids.length&&JSON.stringify(ids)===JSON.stringify(board.media?.targets?.map(t=>t.id)),
     'Høyttalervalgene er endret. Oppdater først.');
   return ids;
 }
 async function checkOutputs(c,board,m){
   const ids=checkedIds(c,board,m);
-  const media=ids.length===1?board.media:playback(await request(c,'devices/device'),m,c);
+  const media=ids.length===1?board.media:playback(await request(c,'devices/device'),m,c,board.id);
   // Sonos transports control the group. Skip all follower commands, even for
   // Next/Previous, so a single tap cannot advance the queue multiple tracks.
   const targets=media.grouped?media.targets.slice(0,1):media.targets;
