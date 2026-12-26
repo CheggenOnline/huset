@@ -1,6 +1,6 @@
 import {discover,isSonos,playSelection,prepareGroup,groupVolumeCommand} from './sonos.js?v=10';
 
-import {cleanFloors,houseCatalog,liveHouse} from './house-model.js?v=11';
+import {cleanFloors,houseCatalog,liveHouse} from './house-model.js?v=13';
 
 // Only the panel definition is shared. Live values and keys are never written to the variable.
 export const variableName = 'Huset_Dashboard_v1';

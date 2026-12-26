@@ -1,78 +1,96 @@
-// Reserve space for labels before projecting the floor. The central rectangle
-// remains available for the drawing, also when the camera is zoomed in.
-export function labelFrame(width,height,count,aspect,large){
-  const slots=[],step=large?49:45,gap=6,band=step+9;
-  const columns=Math.max(1,Math.floor((width-2*gap)/(large&&width>500?94:68)));
-  const rows=Math.max(1,Math.floor((height-2*gap)/step));
-  const sideWidth=Math.max(64,Math.min(large?124:102,Math.floor(width*.235)));
-  const across=count<=2*columns,along=count<=2*rows;
-  const horizontal=Math.min((width-20)/aspect,height-2*band-16);
-  const vertical=Math.min((width-2*sideWidth-26)/aspect,height-20);
-  const sides=count>0&&(!across||along&&vertical>horizontal);
-  const ends=count>0&&(!sides||!along||!across&&horizontal>vertical);
-  const insetX=sides?sideWidth+10:0,insetY=ends?band:0;
-  const innerHeight=height-2*insetY;
-  const sideRows=Math.max(0,Math.floor((innerHeight-2*gap)/step));
-  const use=sides&&ends?Infinity:Math.ceil(count/2);
-  const h=step-gap;
-  if(ends){
-    const n=Math.min(columns,use),slot=(width-2*gap)/n;
-    for(let i=0;i<n;i++){
-      const x=gap+(i+.5)*slot,w=Math.min(slot-gap,large?158:126);
-      for(const top of [true,false]){
-        const y=top?gap+h/2:height-gap-h/2;
-        slots.push({x,y,w,h,port:[x,y+(top?1:-1)*h/2]});
-      }
-    }
+// These summaries are transient. Homey's saved markers only contain positions,
+// names and zone/sensor references. The room popup keeps every reading.
+const fmt=new Intl.NumberFormat('nb-NO',{maximumFractionDigits:1});
+const alerts={alarm_smoke:'Røyk',alarm_water:'Vann registrert',alarm_contact:'Åpen kontakt',alarm_battery:'Lavt batteri'};
+export function lightsFor(rooms,offline){
+  const lamps=new Map();
+  for(const room of rooms)for(const l of room.lights||[])lamps.set(l.id,l);
+  let on=0,unknown=0;
+  for(const l of lamps.values()){
+    if(offline||l.available===false||typeof l.on!=='boolean')unknown++;
+    else if(l.on)on++;
   }
-  if(sides){
-    const n=Math.min(sideRows||(!ends?1:0),use);
-    for(let i=0;i<n;i++){
-      const y=insetY+gap+(i+.5)*(innerHeight-2*gap)/n;
-      for(const left of [true,false]){
-        const x=left?gap+sideWidth/2:width-gap-sideWidth/2;
-        slots.push({x,y,w:sideWidth,h,port:[x+(left?1:-1)*sideWidth/2,y]});
-      }
-    }
-  }
-  return {slots,insetX,insetY};
+  const total=lamps.size;
+  const count=!total?'–':unknown===total?'?':on+(unknown?'+':'');
+  const text=offline?'Frakoblet':!total?'Ingen lys':unknown===total?'Ukjent lysstatus':
+    on+' lys på'+(unknown?' · '+unknown+' ukjent':'');
+  return {on,total,unknown,count,text};
+}
+export function roomStats(room,offline){
+  const readings=offline?[]:room.values||[];
+  const measure=cap=>readings.find(s=>s.cap.split('.')[0]===cap&&!s.missing&&Number.isFinite(s.reading));
+  const sensor=measure('measure_temperature'),rh=measure('measure_humidity');
+  const temp=sensor?.reading,humidity=rh?.reading;
+  const active=Object.keys(alerts).find(key=>readings.some(s=>s.cap.split('.')[0]===key&&s.active&&!s.missing));
+  const unit=sensor?.unit?.includes('F')?'°F':'°';
+  return {name:room.name,lights:lightsFor([room],offline),temp,humidity,unit,
+    degrees:temp==null?'–':fmt.format(temp)+unit,percent:humidity==null?'–':Math.round(humidity)+' %',
+    alert:active?alerts[active]:''};
+}
+export function rangeOf(stats,kind){
+  const values=stats.filter(s=>Number.isFinite(s[kind]));
+  if(!values.length)return '–';
+  const unit=kind==='temp'?values[0].unit:' %';
+  if(kind==='temp'&&values.some(s=>s.unit!==unit))return '–';
+  const numbers=values.map(s=>s[kind]);
+  const min=Math.min(...numbers),max=Math.max(...numbers);
+  return (min===max?fmt.format(min):fmt.format(min)+'–'+fmt.format(max))+unit;
+}
+// Draw higher floors first in the overview. Never rearrange the stored array:
+// links, gestures and room details use the original indices throughout.
+function level(name,index){
+  const n=name.trim().toLowerCase();
+  if(/kjeller|basement/.test(n))return -2;
+  if(/underetasj|sokkel|^u\.?\s*et/.test(n))return -1;
+  if(/loft|toppetasje/.test(n))return 100;
+  if(/inngangsplan|bakkeplan|grunnplan/.test(n))return 1;
+  if(/stueplan/.test(n))return 2;
+  const match=n.match(/^(?:etasje\s*)?(-?\d+)(?:\.|\s|$)/);
+  return match?Number(match[1]):index+1;
+}
+export function sortedFloors(floors){
+  return floors.map((f,i)=>i).sort((a,b)=>level(floors[b].name,b)-level(floors[a].name,a));
 }
 
-// Match projected points to edge positions by minimum total line length.
-// With straight segments a crossing is longer than swapping the two ends.
-// Rectangular Hungarian assignment also handles unused positions at the edges.
-export function placeLabels(points,slots){
-  const n=points.length,m=slots.length;
-  if(!n)return [];
-  if(n>m)throw new Error('For få plasser til romnavn.');
-  const costs=points.map(([x,y])=>slots.map(({port})=>Math.hypot(x-port[0],y-port[1])));
-  const u=new Float64Array(n+1),v=new Float64Array(m+1);
-  const match=new Int32Array(m+1),prev=new Int32Array(m+1);
-  for(let i=1;i<=n;i++){
-    match[0]=i;
-    const min=new Float64Array(m+1).fill(Infinity),used=new Uint8Array(m+1);
-    let j=0;
-    do{
-      used[j]=1;
-      const row=match[j];
-      let delta=Infinity,next=0;
-      for(let k=1;k<=m;k++)if(!used[k]){
-        const cost=costs[row-1][k-1]-u[row]-v[k];
-        if(cost<min[k]){min[k]=cost;prev[k]=j}
-        if(min[k]<delta){delta=min[k];next=k}
-      }
-      for(let k=0;k<=m;k++){
-        if(used[k]){u[match[k]]+=delta;v[k]-=delta}
-        else min[k]-=delta;
-      }
-      j=next;
-    }while(match[j]);
-    do{
-      const k=prev[j];
-      match[j]=match[k];j=k;
-    }while(j);
-  }
+// Keep text centred over its marker if possible. Try small displacements
+// before shortening it. Every displaced 3D label keeps its own anchor dot.
+const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+export function placeLabels(points,width,height,top,bottom,space,occupied=[]){
   const result=[];
-  for(let j=1;j<=m;j++)if(match[j])result[match[j]-1]=slots[j-1];
+  const intersects=(a,b)=>a.l<b.l+b.w+2&&a.l+a.w+2>b.l&&a.t<b.t+b.h+2&&a.t+a.h+2>b.t;
+  for(const p of points){
+    const {x,y,w,h}=p;
+    if(x<0||y<0||x>width||y>height)continue;
+    let best=null,cost=Infinity;
+    const minY=Math.max(2,Math.min(top,y-h/2)),maxY=Math.min(height-2,Math.max(bottom,y+h/2));
+    const candidates=space?[w,Math.min(w,66),Math.min(w,50)]:[w,Math.min(w,69),Math.min(w,56)];
+    for(const size of new Set(candidates)){
+      const offsets=[[0,0]];
+      for(const gap of [1,2,3]){
+        const a=gap*(h*.52+2),b=gap*(size*.43+2);
+        offsets.push([0,-a],[0,a],[-b,0],[b,0],[b,a],[b,-a],[-b,a],[-b,-a]);
+      }
+      for(const [dx,dy] of offsets){
+        const l=clamp(x-size/2+dx,2,width-size-2);
+        const t=clamp(y-h/2+dy,Math.min(minY,height-2-h),Math.max(2,maxY-h));
+        const rect={l,t,w:size,h};
+        const distance=Math.hypot(l+size/2-x,t+h/2-y);
+        let score=distance+(w-size)*(space ? 1.1 : .75);
+        if(score>=cost)continue;
+        if(!space&&p.owns){
+          if(!p.owns(l+size/2,t+h/2))score+=60;
+          for(const [px,py] of [[l+4,t+5],[l+size-4,t+5],[l+4,t+h-5],[l+size-4,t+h-5]]){
+            if(!p.owns(px,py))score+=7;
+          }
+        }
+        if(score>=cost||occupied.some(o=>intersects(rect,o)))continue;
+        best=rect;cost=score;
+        if(!score)break;
+      }
+      if(cost<4)break;
+    }
+    if(best)occupied.push(best);
+    result.push({...p,box:best});
+  }
   return result;
 }

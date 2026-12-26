@@ -1,10 +1,10 @@
-import {decodePlan} from './house-model.js?v=11';
-import {planImage} from './plan.js?v=11';
+import {decodePlan} from './house-model.js?v=13';
+
 
 // Trace the long runs of ink on each axis. Short strokes, furniture and
 // lettering stay in the floor texture instead of becoming full-height walls.
-function wallMesh(plan){
-  const {w,h}=plan,ink=decodePlan(plan),mask=new Uint8Array(ink.length);
+function wallMesh(plan,ink){
+  const {w,h}=plan,mask=new Uint8Array(ink.length);
   const unit=Math.max(w,h),minLength=Math.max(7,Math.round(unit*.075));
   const thick=Math.max(1,Math.ceil(unit*.0065));
   function scan(rows,cols,step,stride){
@@ -48,80 +48,120 @@ function wallMesh(plan){
   }
   outline(h,w,1,w,-1,0);outline(w,h,w,1,1,1);
   outline(h,w,1,w,1,2);outline(w,h,w,1,-1,3);
-  const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
-  const g=canvas.getContext('2d');
-  const top=g.createImageData(w,h);
-  for(let i=0;i<mask.length;i++)if(mask[i])top.data.set([253,252,244,255],i*4);
-  g.putImageData(top,0,0);
-  const shade=document.createElement('canvas');shade.width=w;shade.height=h;
-  const s=shade.getContext('2d');s.drawImage(canvas,0,0);
-  s.globalCompositeOperation='source-in';s.fillStyle='#273249';s.fillRect(0,0,w,h);
-  return {edges,roof:canvas,shade,mask};
+  return {mask,edges};
 }
 
-export function createScene(plan){
-  const {w,h}=plan,base=planImage(plan,'floor'),mesh=wallMesh(plan),unit=Math.max(w,h);
-  const floor=document.createElement('canvas');
-  floor.width=w;floor.height=h;
-  const ctx=floor.getContext('2d');
-  const tone=ctx.createLinearGradient(0,0,w,h);
-  tone.addColorStop(0,'#f2efdf');tone.addColorStop(.5,'#dacdbb');tone.addColorStop(1,'#c0ada0');
-  ctx.fillStyle=tone;ctx.fillRect(0,0,w,h);
-  const step=Math.max(3,unit*.016);
-  for(let row=0;row*step<h;row++){
-    ctx.fillStyle=row%3===1?'#8259310b':'#fffbeb0e';ctx.fillRect(0,row*step,w,step);
-    ctx.fillStyle='#7e60421c';ctx.fillRect(0,row*step,w,1);
-    for(let x=((row*3)%7)*step;x<w;x+=step*9)ctx.fillRect(x,row*step,1,step);
-  }
-  ctx.drawImage(base,0,0);
-  // Directional soft contact shadows at wall bases.
-  for(let i=1;i<=13;i++){
-    ctx.globalAlpha=.071-i*.003;
-    ctx.drawImage(mesh.shade,i*unit*.0019,i*unit*.0013);
-  }
-  ctx.globalAlpha=1;
-  const paper=planImage(plan);
-  return {w,h,floor,paper,...mesh};
+const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
+const mix=(a,b,t)=>a+(b-a)*t;
+function surface(w,h){
+  const canvas=document.createElement('canvas');
+  canvas.width=w;canvas.height=h;
+  return canvas.getContext('2d');
 }
 
-// Orthographic camera. The same projection places world-space wall corners,
-// shadows and sensor anchors, so pins stay on the plan during rotation.
-export function paint(canvas,model,state,rooms,width,height){
-  const ctx=canvas.getContext('2d'),dpr=Math.min(2.5,devicePixelRatio||1);
-  const W=Math.round(width*dpr),H=Math.round(height*dpr);
-  if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H}
-  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,width,height);
-  const {w,h}=model;
-  const yaw=state.flat?0:state.yaw,tilt=state.flat?0:state.tilt;
-  const c=Math.cos(yaw),s=Math.sin(yaw),cosT=Math.cos(tilt),sinT=Math.sin(tilt);
-  const bw=w*Math.abs(c)+h*Math.abs(s),bh=(w*Math.abs(s)+h*Math.abs(c))*cosT;
-  const unit=Math.max(w,h),wall=unit*.075,slab=unit*.027;
-  const {insetX,insetY}=state.frame;
-  const viewW=width-2*insetX,viewH=height-2*insetY;
-  ctx.save();ctx.beginPath();ctx.rect(insetX,insetY,viewW,viewH);ctx.clip();
-  const zoom=state.camera?.zoom||1;
-  const scale=zoom*Math.min((viewW-20)/bw,(viewH-20)/(bh+(wall+slab)*sinT));
-  const a=c*scale,b=s*cosT*scale,d=c*cosT*scale,e=-s*scale,z=sinT*scale;
-  let ox=width/2-(w*a+h*e)/2,oy=height/2-(w*b+h*d)/2+(wall-slab)*z*.5;
-  if(zoom>1){
-    const cam=state.camera,room=rooms[state.room];
-    if(cam.x==null){
-      cam.x=room?-(a*(room.x-.5)*w+e*(room.y-.5)*h):0;
-      cam.y=room?-(b*(room.x-.5)*w+d*(room.y-.5)*h):0;
+// Walk outwards from all markers simultaneously. A wall blocks propagation,
+// while an opening can connect the two halves of an L-shaped space. Work on a
+// small grid, independent of screen size and the device's pixel ratio.
+function partition(w,h,mask,rooms){
+  const scale=Math.min(1,244/Math.max(w,h));
+  const cols=Math.ceil(w*scale),rows=Math.ceil(h*scale);
+  const zone=new Int16Array(cols*rows).fill(-1),queue=new Uint32Array(zone.length);
+  const cell=(x,y)=>clamp(Math.floor(x*cols/w),0,cols-1)+cols*clamp(Math.floor(y*rows/h),0,rows-1);
+  for(let i=0;i<mask.length;i++)if(mask[i])zone[cell(i%w,Math.floor(i/w))]=-2;
+  let tail=0;
+  rooms.forEach(({x,y},id)=>{
+    const p=cell(x*w,y*h);
+    for(let r=0;r<=9;r++){
+      for(let v=-r;v<=r;v++)for(let u=-r;u<=r;u++){
+        if(Math.abs(u)+Math.abs(v)!==r||p%cols+u<0||p%cols+u>=cols)continue;
+        const q=p+v*cols+u;
+        if(zone[q]===-1){queue[tail++]=q;zone[q]=id;return}
+      }
     }
-    const dx=Math.max(0,(bw*scale-viewW)/2+18),dy=Math.max(0,((bh+(wall+slab)*sinT)*scale-viewH)/2+18);
-    ox+=cam.x=Math.min(dx,Math.max(-dx,cam.x));
-    oy+=cam.y=Math.min(dy,Math.max(-dy,cam.y));
+  });
+  for(let i=0;i<tail;i++){
+    const p=queue[i],x=p%cols;
+    if(x&&zone[p-1]===-1){zone[p-1]=zone[p];queue[tail++]=p-1}
+    if(x<cols-1&&zone[p+1]===-1){zone[p+1]=zone[p];queue[tail++]=p+1}
+    if(zone[p-cols]===-1){zone[p-cols]=zone[p];queue[tail++]=p-cols}
+    if(zone[p+cols]===-1){zone[p+cols]=zone[p];queue[tail++]=p+cols}
   }
-  const point=(x,y,v=0)=>[ox+a*x+e*y,oy+b*x+d*y-z*v];
-  const texture=(img,v=0)=>{
-    ctx.save();ctx.transform(a,b,e,d,ox,oy-z*v);ctx.drawImage(img,0,0);ctx.restore();
-  };
-  const anchors=rooms.map(r=>point(r.x*w,r.y*h,0));
-  const sides=[-c,s,c,-s];
+  return {zone,cols,rows,at:(x,y)=>x<0||x>=w||y<0||y>=h?-1:zone[cell(x,y)]};
+}
+
+export function createScene(floor){
+  const {plan,rooms}=floor,{w,h}=plan,ink=decodePlan(plan);
+  const {mask,edges}=wallMesh(plan,ink);
+  let left=w,top=h,right=0,bottom=0;
+  const lines=surface(w,h),pixels=lines.createImageData(w,h);
+  for(let i=0;i<ink.length;i++)if(ink[i]){
+    const x=i%w,y=Math.floor(i/w);
+    left=Math.min(left,x);top=Math.min(top,y);right=Math.max(right,x+1);bottom=Math.max(bottom,y+1);
+    pixels.data.set(mask[i]?[196,216,235,255]:[150,176,202,158],i*4);
+  }
+  lines.putImageData(pixels,0,0);
+  // The drawing and anchors share original pixel coordinates. Cropping never
+  // moves a saved marker or rewrites the source plan.
+  for(const room of rooms){
+    left=Math.min(left,room.x*w);top=Math.min(top,room.y*h);
+    right=Math.max(right,room.x*w);bottom=Math.max(bottom,room.y*h);
+  }
+  if(right-left<w*.18||bottom-top<h*.18){left=0;top=0;right=w;bottom=h}
+  const bounds={left,top,right,bottom,width:right-left,height:bottom-top};
+  const roof=surface(w,h);
+  for(let i=0;i<ink.length;i++)if(!mask[i])pixels.data[4*i+3]=0;
+  roof.putImageData(pixels,0,0);
+  const areas=partition(w,h,mask,rooms);
+  return {w,h,bounds,edges,areas,lines:lines.canvas,roof:roof.canvas};
+}
+
+// Lighting is computed only when a lamp or metric changes, not on every
+// animation frame. Its area is constrained by the same walls as hit testing.
+export function prepareTexture(model,rooms,stats,metric='lights'){
+  const {zone,cols,rows}=model.areas;
+  const key=metric+stats.map(s=>metric==='lights'?s.lights.on+':'+s.lights.unknown:s[metric]+':'+s.unit).join(',');
+  if(model.key===key)return;
+  const ctx=surface(cols,rows),image=ctx.createImageData(cols,rows),data=image.data;
+  const colors=stats.map(s=>{
+    if(metric==='lights')return s.lights.on?[154,99,44]:[38,57,78];
+    let v=s[metric];
+    if(v==null)return [38,57,78];
+    if(metric==='temp'&&s.unit==='°F')v=(v-32)*5/9;
+    const t=clamp(metric==='temp'?(v-17)/8:(v-30)/40,0,1);
+    return metric==='temp'?[43+130*t,88+14*t,143-88*t]:[56-26*t,69+51*t,85+79*t];
+  });
+  for(let i=0;i<zone.length;i++){
+    const n=zone[i],r=rooms[n],s=stats[n];
+    let [red,green,blue]=colors[n]||[36,53,72];
+    if(r&&metric==='lights'&&s.lights.on){
+      const dx=(i%cols-r.x*cols),dy=Math.floor(i/cols)-r.y*rows;
+      const d=(dx*dx+dy*dy)/Math.max(rows,cols)**2;
+      const beam=Math.exp(-d*32);
+      red+=110*beam;green+=102*beam;blue+=64*beam;
+    }
+    const k=i*4;
+    data[k]=red;data[k+1]=green;data[k+2]=blue;data[k+3]=255;
+  }
+  ctx.putImageData(image,0,0);
+  model.texture=ctx.canvas;model.key=key;
+}
+
+const baseColors=['#2d425d','#263a51','#425975','#324b67'];
+const wallColors=['#68829c','#4b647f','#819bb3','#5b7794'];
+const front=[[0,1],[1,2],[3,2],[0,3]];
+function renderLevel(ctx,item,shape,pose,space){
+  const {model:m,rooms}=item,{bounds:cut}=m;
+  const {sc,ox,oy}=pose,{co,si,cs,sn}=shape;
+  const a=co*sc,b=si*cs*sc,d=co*cs*sc,e=-si*sc,z=sn*sc;
+  const x0=ox-a*(cut.left+cut.right)/2-e*(cut.top+cut.bottom)/2;
+  const y0=oy-b*(cut.left+cut.right)/2-d*(cut.top+cut.bottom)/2;
+  const point=(x,y,h=0)=>[x0+a*x+e*y,y0+b*x+d*y-z*h];
+  const {left:l,top:t,right:r,bottom:k}=cut;
+  const corners=[[l,t],[r,t],[r,k],[l,k]];
+  const wall=shape.wall,slab=shape.slab,side=[-co,si,co,-si];
   function faces(edges,bottom,top,colors){
     for(let i=0;i<4;i++){
-      if(sides[i]<.001)continue;
+      if(side[i]<.0001)continue;
       ctx.beginPath();
       for(const [x1,y1,x2,y2] of edges[i]){
         const [u,v]=point(x1,y1,bottom),[x,y]=point(x2,y2,bottom),rise=(top-bottom)*z;
@@ -130,48 +170,119 @@ export function paint(canvas,model,state,rooms,width,height){
       ctx.fillStyle=colors[i];ctx.fill();
     }
   }
-  const corners=[point(0,0,-slab),point(w,0,-slab),point(w,h,-slab),point(0,h,-slab)];
-  ctx.save();ctx.beginPath();
-  for(const [x,y] of corners)ctx.lineTo(x,y);
-  ctx.closePath();ctx.shadowBlur=18*dpr;ctx.shadowColor='#010715ad';ctx.shadowOffsetY=9*dpr;ctx.fillStyle='#172234';ctx.fill();ctx.restore();
-  if(!state.flat){
-    const plinth=[[[0,0,w,0]],[[w,0,w,h]],[[0,h,w,h]],[[0,0,0,h]]];
-    faces(plinth,-slab,0,['#76899e','#495d74','#94a7b7','#667f97']);
-    faces(plinth,-slab*.25,0,['#bcbbbc','#969da8','#e2d8c7','#aea89d']);
+  const texture=(img,v=0)=>{
+    ctx.save();
+    ctx.transform(a,b,e,d,x0,y0-z*v);
+    ctx.beginPath();ctx.rect(l,t,r-l,k-t);ctx.clip();
+    ctx.drawImage(img,0,0,m.w,m.h);
+    ctx.restore();
+  };
+  if(space){
+    const edges=front.map(([i,j])=>[[...corners[i],...corners[j]]]);
+    ctx.save();ctx.beginPath();
+    for(const [x,y] of corners)ctx.lineTo(...point(x,y,-slab));
+    ctx.closePath();ctx.shadowBlur=18;ctx.shadowColor='#020712ca';ctx.shadowOffsetY=8;ctx.fillStyle='#172234';ctx.fill();ctx.restore();
+    faces(edges,-slab,0,baseColors);
+    faces(edges,-slab*.18,0,wallColors);
   }
-  texture(state.flat?model.paper:model.floor);
-  const active=rooms[state.room];
-  if(active){
-    ctx.save();ctx.transform(a,b,e,d,ox,oy);ctx.beginPath();ctx.rect(0,0,w,h);ctx.clip();
-    const x=active.x*w,y=active.y*h;
-    const glow=ctx.createRadialGradient(x,y,0,x,y,unit*.21);
-    glow.addColorStop(0,'#ffba4cc7');glow.addColorStop(1,'#ffbb4500');
-    ctx.fillStyle=glow;ctx.fillRect(0,0,w,h);ctx.restore();
-  }
-  if(!state.flat){
-    faces(model.edges,0,wall,['#9099a4','#6f8195','#dad2c8','#b0bbc1']);
-    texture(model.roof,wall);
-  }
-  ctx.restore();
-  // Invert the floor projection for taps inside a room. A detected wall
-  // between a tap and a marker prevents selecting a room on the other side.
-  function roomAt(px,py,visible){
-    if(px<insetX||py<insetY||px>width-insetX||py>height-insetY)return -1;
+  texture(m.texture);
+  if(space){
+    ctx.save();ctx.globalAlpha*=.61;texture(m.lines);ctx.restore();
+    faces(m.edges,0,wall,wallColors);
+    texture(m.roof,wall);
+  }else texture(m.lines);
+  const anchors=rooms.map(({x,y})=>point(x*m.w,y*m.h));
+  const hit=(x,y)=>{
     const det=a*d-b*e;
-    const x=((px-ox)*d-(py-oy)*e)/det,y=((py-oy)*a-(px-ox)*b)/det;
-    if(x<0||x>=w||y<0||y>=h)return -1;
-    let best=-1,limit=unit*.32;
-    for(const i of visible){
-      const dx=rooms[i].x*w-x,dy=rooms[i].y*h-y,dist=Math.hypot(dx,dy);
-      if(dist>=limit)continue;
-      const steps=Math.ceil(dist);
-      let blocked=false;
-      for(let t=2;t<steps-2;t++){
-        if(model.mask[Math.floor(y+dy*t/steps)*w+Math.floor(x+dx*t/steps)]){blocked=true;break}
-      }
-      if(!blocked){best=i;limit=dist}
-    }
-    return best;
+    const u=((x-x0)*d-(y-y0)*e)/det,v=((y-y0)*a-(x-x0)*b)/det;
+    if(u<l||v<t||u>=r||v>=k)return -1;
+    return m.areas.at(u,v);
+  };
+  return {anchors,hit};
+}
+
+function geometry(model,yaw,tilt){
+  const {width:w,height:h}=model.bounds;
+  const co=Math.cos(yaw),si=Math.sin(yaw),cs=Math.cos(tilt),sn=Math.sin(tilt);
+  const wall=Math.max(w,h)*.054,slab=wall*.38;
+  const width=Math.abs(co)*w+Math.abs(si)*h;
+  const height=(Math.abs(si)*w+Math.abs(co)*h)*cs+(wall+slab)*sn;
+  return {co,si,cs,sn,wall,slab,width,height};
+}
+export function canvasContext(canvas,width,height){
+  const ratio=Math.min(2.5,window.devicePixelRatio||1,4096/Math.max(width,height));
+  const w=Math.max(1,Math.round(width*ratio)),h=Math.max(1,Math.round(height*ratio));
+  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+  const ctx=canvas.getContext('2d');
+  ctx.setTransform(w/width,0,0,h/height,0,0);ctx.clearRect(0,0,width,height);
+  return ctx;
+}
+
+export function drawMini(canvas,item){
+  const {width,height}=canvas.getBoundingClientRect();
+  if(!width||!height)return;
+  const shape=geometry(item.model,0,0);
+  renderLevel(canvasContext(canvas,width,height),item,shape,
+    {sc:Math.min(width/shape.width,height/shape.height),ox:width/2,oy:height/2},false);
+}
+
+// Orthographic camera shared by stacked 3D, the animated flight and 2D.
+// Layers spread enough to show all rooms, even when rotating the building.
+export function paint(canvas,items,state,width,height,flight){
+  const ctx=canvasContext(canvas,width,flight?.bufferHeight||height);
+  const space=state.mode==='3d',n=items.length;
+  const u=flight?.progress||0;
+  const yaw=space?Math.atan2(Math.sin(state.yaw),Math.cos(state.yaw))*(1-u):0;
+  const tilt=space?state.tilt*(1-u):0;
+  const step=height/n,pad=space?10:2;
+  const camera=state.camera,projected=[];
+  // At rest all levels share the same physical width. A selected floor
+  // interpolates from its exact live projection, including any pinch or pan.
+  const shapes=items.map(i=>geometry(i.model,space?state.yaw:0,space?state.tilt:0));
+  const unit= Math.min(...shapes.map((s,j)=>Math.min((width-2*pad)/s.width,(step-(space?18:4))/s.height)*items[j].model.bounds.width));
+  const sceneW=Math.max(...shapes.map((s,i)=>s.width*unit/items[i].model.bounds.width));
+  const sceneH=(n-1)*step+Math.max(...shapes.map((s,i)=>s.height*unit/items[i].model.bounds.width));
+  const maxX=Math.max(0,(sceneW*camera.zoom-width)/2+16);
+  const maxY=Math.max(0,(sceneH*camera.zoom-height)/2+16);
+  if(!flight){
+    camera.x=camera.zoom===1?0:clamp(camera.x,-maxX,maxX);
+    camera.y=camera.zoom===1?0:clamp(camera.y,-maxY,maxY);
   }
-  return {anchors,roomAt};
+  for(let j=0;j<n;j++){
+    const item=items[j],{model}=item;
+    const sc=unit*camera.zoom/model.bounds.width;
+    const shape=shapes[j];
+    const ox=width/2+camera.x;
+    const oy=height/2+camera.y+((j+.5-n/2)*step+(shape.wall-shape.slab)*shape.sn*unit/model.bounds.width/2)*camera.zoom;
+    projected.push({item,sc,ox,oy,shape,slot:height/2+camera.y+(j-n/2)*step*camera.zoom,span:step*camera.zoom});
+  }
+  if(space&&n>1&&!flight){
+    ctx.save();ctx.strokeStyle='#93c9fa42';ctx.lineWidth=1;ctx.setLineDash([3,5]);
+    for(const sign of [-1,1]){
+      const x=projected[0].ox+sign*sceneW*camera.zoom*.48;
+      ctx.beginPath();ctx.moveTo(x,projected[0].oy);ctx.lineTo(x,projected[n-1].oy);ctx.stroke();
+    }
+    ctx.restore();
+  }
+  const result=[];
+  for(const level of projected){
+    const {item}=level;
+    if(flight){
+      if(item.index===flight.floor){
+        const f=flight.source;
+        level.sc=mix(f.sc,Math.min((flight.toW-4)/item.model.bounds.width,(flight.toH-4)/item.model.bounds.height),u);
+        level.ox=mix(f.ox,width/2,u);level.oy=mix(f.oy,flight.toH/2,u);
+        level.shape=geometry(item.model,yaw,tilt);
+      }else{
+        if(u>.45)continue;
+        level.oy+=Math.sign(level.oy-flight.source.oy)*u*height*.9;
+      }
+    }
+    if(level.oy+level.sc*level.shape.height/2<0||level.oy-level.sc*level.shape.height/2>height)continue;
+    ctx.save();
+    if(flight&&item.index!==flight.floor)ctx.globalAlpha=Math.max(0,1-u/.45);
+    result.push({...level,...renderLevel(ctx,item,level.shape,level,space&&u<1)});
+    ctx.restore();
+  }
+  return result;
 }

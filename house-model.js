@@ -36,6 +36,9 @@ function readings(raw,zones){
         (text(c.value?c.titleTrue:c.titleFalse)||meta?.[c.value?2:3]||(c.value?'Ja':'Nei')):
         numberFormat.format(c.value)+(unit?' '+unit:'');
       const item={device:d.id,cap,title,source:text(d.name)||'Sensor',zoneId:d.zone,zone:zones.get(d.zone)?.name||text(d.zoneName),value,missing};
+      // The map needs numbers for ranges and colour scales. Keep them out of cleanFloors.
+      if(!missing&&Number.isFinite(c.value)){item.reading=c.value;item.unit=unit}
+      if(!missing&&typeof c.value==='boolean')item.active=c.value;
       result.set(sensorKey(item),item);
     }
   }

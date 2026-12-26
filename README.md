@@ -46,7 +46,14 @@ Velg **Flisstørrelse** når du lager eller redigerer en seksjon. **Kompakt**, *
 2. Trykk **Rediger** på den nye blokken. Gi etasjen et navn og velg **Last opp plantegning**. Bruk helst en rett tegning med mørke vegger på hvit bakgrunn, i PNG eller JPEG. Et skjermbilde av én etasje fungerer hvis tegningen ligger i en PDF. I demoen kan du også velge **Prøv eksempel med fire rom**.
 3. Trykk på tegningen eller en eksisterende markør. Velg **Sone eller rom i Homey**. Du kan endre navnet på kartet og velge hvilken måling som skal vises først i romvinduet. Trykk på antallet målinger og lys for å se hvilke enheter som følger med. Velg **Ferdig med rom**.
 4. Velg **Kjeller** i etasjelisten for å legge til en kjeller. På en tom etasje endres navnet til **Kjeller**. Har etasjen allerede en tegning, får kjelleren en egen plass. Last opp kjellertegningen og marker rommene. Bruk **Legg til etasje** for flere etasjer. Nummereringen starter på **1. etasje** selv om du legger til kjelleren først. Avslutt med **Lagre husoversikt**. Å bytte tegning beholder markørenes relative plassering. Sjekk dem før lagring.
-5. Velg etasje øverst på flisen. Dra sidelengs for å rotere i 3D. Romnavnene står langs kanten av kartet med linjer til markørene. Trykk på navnet eller punktet i rommet for å åpne et vindu med målinger og lysstyring. Trykk på krysset for å gå tilbake til samme kart. Hvis det er for mange navn til at alle får plass samtidig, kan du bla med pilene for romgrupper. Forstørr med knappen oppe til høyre for å justere vinkelen eller zoome. Når kartet er zoomet inn, flytter du det ved å dra og roterer med pilene.
+5. Bytt visning øverst på flisen. Knappen oppe til høyre forstørrer oversikten.
+
+- **Kart** viser romnavn, temperatur og antall tente lys i hvert rom. Velg etasje øverst til venstre. Trykk på et rom for å se målinger og styre lys i et eget vindu.
+- **Etasjer** viser alle planene med miniatyrbilder. Velg temperatur, luftfuktighet eller lys øverst til venstre. Trykk på en etasje for å åpne kartet.
+- **Rom** viser temperatur, luftfuktighet og antall tente lys for hvert rom i valgt etasje. Trykk på en rad for å åpne rommet.
+- **3D** viser etasjene over hverandre. Varme, gule områder og gule punkter viser hvor det er lys på. Dra sidelengs for å rotere og opp eller ned for å endre vinkelen. Bruk to fingre, musehjulet eller pluss og minus for å zoome. Når du har zoomet inn, kan du dra for å flytte huset og bruke pilene for å rotere. Trykk på zoomtallet for å tilbakestille visningen. Trykk på et rompunkt for å gå over til kartet med rommet markert.
+
+En strek betyr at en måling mangler. Et spørsmålstegn ved en lyspære betyr at lysstatusen er ukjent. Et plusstegn etter antallet betyr at noen lys mangler status. Hvert lys telles én gang i hustotalen, også når samme sone er markert flere steder.
 
 Huset bruker sone-ID-en og tar med enheter som ligger direkte i den valgte sonen. Underliggende rom velges separat. Begge telefonene følger endringer ved neste statusoppdatering, også når en sone har fått nytt navn. Navnet på kartet kan du velge selv. Du kan koble til et tomt rom før du setter inn enhetene.
 
@@ -54,7 +61,7 @@ Huset viser målinger, målerstander og alarmer med tall eller ja/nei-verdier. A
 
 Tidligere markører beholder målingene sine til du velger en sone. Du kan gå tilbake til **Velg målinger manuelt** for å bruke de tidligere valgene igjen.
 
-Telefonen lager en forenklet strektegning og gir lange vannrette og loddrette streker høyde. Det gir en omtrentlig visning, særlig ved skrå vegger, møbler eller tekst. **2D** viser strektegningen sett ovenfra. Verdier hentes fra de valgte enhetene sammen med vanlig status. En strek i feltet betyr at målingen mangler.
+Telefonen lager en forenklet strektegning og gir lange vannrette og loddrette streker høyde. Lysfeltene beregnes fra veggene og rompunktene. Grensene er omtrentlige, særlig ved åpne planløsninger og skrå vegger. Punktet viser status for den tilknyttede sonen. På kart med mange rom kan du zoome inn i forstørret visning eller finne rommet i romlisten.
 
 Fjern adresse og annen privat tekst før opplasting. Huset behandler bildet i nettleseren. En forenklet tegning, etasje- og romnavn, markører, sone-ID-er og valgte sensorreferanser lagres i den delte Homey-variabelen. Alle med lesetilgang til den variabelen kan hente dette. Originalfilen, bildeinformasjon og måleverdier sendes ikke til GitHub eller lagres i variabelen. I demomodus lagres oppsettet bare lokalt. Hvis oppsettet blir for stort, beskjær tegningene eller bruk tegninger med færre detaljer.
 

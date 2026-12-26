@@ -1,10 +1,14 @@
-import {icon} from './icons.js';
-import {createScene,paint} from './house-scene.js?v=12';
-import {labelFrame,placeLabels} from './house-labels.js?v=12';
+import {icon,roomIcon} from './icons.js';
+import {createScene,prepareTexture,paint,drawMini} from './house-scene.js?v=13';
+import {roomStats,lightsFor,rangeOf,sortedFloors,placeLabels} from './house-labels.js?v=13';
+import {bindCamera,homeCamera,orientation} from './house-gestures.js?v=13';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fit=(n,min,max)=>Math.max(min,Math.min(n,max));
-const initial={floor:0,room:0,flat:false,yaw:-.37,tilt:.91};
+const modes=[['map','Kart','Etasjekart'],['floors','Etasjer','Alle etasjer'],['list','Rom','Romliste'],['3d','3D','Hele huset i 3D']];
+const metrics=[['temp','°C'],['humidity','Fukt'],['lights','Lys']];
+const reducedMotion=()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const initial=()=>({mode:'map',floor:0,room:-1,metric:'temp',scenes:[],camera:homeCamera(),...orientation});
 const views=new Map(),mounted=new Map();
 const expand='<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></svg>';
 const select=(name,label,items,selected)=>'<select name="'+name+'" aria-label="'+label+'">'+
@@ -14,7 +18,7 @@ export function resetViews(){
   for(const stop of mounted.values())stop();
   mounted.clear();views.clear();
 }
-export function mountViews(blocks){
+export function mountViews(blocks,offline=false){
   const active=new Map(blocks.filter(b=>b.floors?.length).map(b=>[b.id,b]));
   for(const stop of mounted.values())stop();
   mounted.clear();
@@ -22,9 +26,10 @@ export function mountViews(blocks){
   for(const root of document.querySelectorAll('.houseView')){
     const id=root.closest('[data-block]').dataset.block,block=active.get(id);
     if(!block)continue;
-    if(!views.has(id))views.set(id,{...initial});
+    if(!views.has(id))views.set(id,initial());
     const state=views.get(id);
-    mounted.set(root,attach(root,block,state));
+    const shadow=!root.classList.contains('enlarged')&&document.querySelector('.houseView.enlarged[data-block="'+id+'"]');
+    mounted.set(root,attach(root,block,shadow?{...state,camera:homeCamera()}:state,offline));
   }
 }
 
@@ -62,170 +67,325 @@ export function roomDetails(block,offline){
   return {name:room.name,html};
 }
 
-function marker(r,i){
-  return '<button type="button" class="roomPin" data-do="houseRoom" data-room-index="'+i+'" aria-haspopup="dialog" title="'+
-    esc(r.name)+'"><span>'+esc(r.name)+'</span></button>';
+function picker(name,label,choices,value){
+  return '<label class="housePick"><span>'+esc(choices[value].name)+'</span>'+icon('down',15)+
+    select(name,label,choices,value)+'</label>';
 }
-function attach(root,block,state){
-  const large=root.classList.contains('enlarged');
-  if(!large&&!document.querySelector('.houseView.enlarged,.roomStats[data-enlarged]'))state.camera=null;
-  const camera=large?(state.camera??={zoom:1,x:null,y:null}):null;
+function bulb(lights){
+  if(!lights.total)return '';
+  return '<span class="lampTally'+(lights.on?' lit':lights.unknown?' uncertain':'')+'" title="'+esc(lights.text)+'">'+
+    icon('bulb',14)+lights.count+'</span>';
+}
+function bar(block,state,large,offline){
+  const {mode,floor,metric}=state;
+  const floors=block.floors;
+  const tools=modes.map(([key,text,title])=>'<button type="button" data-mode="'+key+'" aria-label="'+title+
+    '" title="'+title+'" aria-pressed="'+(mode===key)+'">'+text+'</button>').join('');
+  let context;
+  if(mode==='3d'){
+    const lights=lightsFor(floors.flatMap(f=>f.rooms),offline);
+    context='<span class="houseCount" title="'+esc(lights.text)+'">'+icon('bulb',17)+
+      (offline?'Frakoblet':!lights.total?'Ingen lys':lights.unknown===lights.total?'Ukjent':lights.count+' på')+'</span>';
+  }else if(mode==='floors'){
+    context=picker('summaryMetric','Vis måling for alle etasjer',metrics.map(m=>({name:m[1]})),metrics.findIndex(m=>m[0]===metric));
+  }else context=floors.length>1?picker('showFloor','Velg etasje',floors,floor):
+    '<span class="onlyFloor" title="'+esc(floors[floor].name)+'">'+esc(floors[floor].name)+'</span>';
+  return '<div class="planTop"><div class="levelSelect">'+context+'</div>'+
+    '<div class="planModes" role="group" aria-label="Velg husvisning">'+tools+'</div>'+
+    (large?'':'<button class="fullPlan" type="button" data-do="houseFull" aria-label="Forstørr husoversikt">'+expand+'</button>')+'</div>';
+}
+
+function cameraTools(space,large){
+  if(!space&&!large)return '';
+  const button=(key,label,html)=>'<button type="button" data-camera="'+key+'" aria-label="'+label+'" title="'+label+'">'+html+'</button>';
+  return '<div class="houseCamera">'+
+    (space?button('left','Roter mot venstre',icon('back',17))+button('right','Roter mot høyre',icon('next',17)):'')+
+    (space&&large?'<label><span>Vinkel</span><input type="range" min="25" max="71" name="tilt" aria-label="Kameravinkel"></label>':'')+
+    '<span class="zoomPair">'+button('out','Zoom ut','−')+button('reset','Tilbakestill vinkel og zoom','1×')+button('in','Zoom inn','+')+'</span></div>';
+}
+function listing(item){
+  if(!item.rooms.length)return '<p class="houseEmpty">Ingen rom er markert i denne etasjen.</p>';
+  return '<div class="zoneList"><div class="zoneHead"><span>Rom</span><span>Temp.</span><span>Fukt</span><span>Lys på</span></div>'+
+    item.stats.map((s,i)=>'<button type="button" data-do="houseRoom" aria-haspopup="dialog" data-room-index="'+i+'" class="zoneRow">'+
+      '<span>'+roomIcon(s.name)+'<span>'+esc(s.name)+(s.alert?'<small>'+s.alert+'</small>':'')+'</span></span>'+
+      '<span>'+s.degrees+'</span><span>'+s.percent+'</span><span aria-label="'+esc(s.lights.text)+'">'+(bulb(s.lights)||'–')+'</span></button>').join('')+'</div>';
+}
+function overview(items,metric,offline){
+  return '<div class="allFloors">'+items.map(item=>{
+    const lights=lightsFor(item.rooms,offline);
+    const reading=metric==='lights'?(lights.total?lights.count+' / '+lights.total:'–'):rangeOf(item.stats,metric);
+    const alert=item.stats.find(s=>s.alert)?.alert;
+    const label=offline?'Frakoblet':alert||((metric==='lights'||!lights.total)?item.rooms.length+' rom':lights.text);
+    return '<button type="button" data-open-floor="'+item.index+'" class="floorPreview">'+
+      '<canvas aria-hidden="true"></canvas><span class="floorText"><strong>'+esc(item.name)+'</strong>'+
+      '<small class="'+(alert?'floorAlert':'')+'">'+icon(offline?'wifi':alert?'warn':metric==='lights'||!lights.total?'room':'bulb',14)+esc(label)+'</small></span>'+
+      '<span class="floorReading">'+reading+'</span>'+icon('next',15)+'</button>';
+  }).join('')+'</div>';
+}
+function pin(s,item,i,space){
+  const title=esc(s.name),summary=esc([s.name,s.degrees==='–'?'Ingen temperatur':s.degrees,s.lights.text,s.alert].filter(Boolean).join(', '));
+  return '<button type="button" class="zonePin'+(s.lights.on?' glowing':s.lights.unknown?' uncertain':'')+
+    '" data-room-index="'+i+'" data-level="'+item.index+'" title="'+title+'" '+
+    (space?'aria-label="Vis '+title+' på kartet for '+esc(item.name)+', '+esc(s.lights.text)+'"':'aria-label="'+summary+'" data-do="houseRoom" aria-haspopup="dialog"')+'>'+
+    '<span class="pinName">'+title+'</span>'+
+    (space?'':'<span class="pinFacts"><span>'+s.degrees+'</span>'+bulb(s.lights)+'</span>')+
+    (s.alert&&!space?'<span class="pinAlert" title="'+esc(s.alert)+'">'+icon('warn',13)+'</span>':'')+'</button>';
+}
+function labels(item,space){
+  const label=space?'<button type="button" class="layerName" data-open-floor="'+item.index+'">'+esc(item.name)+'</button>':'';
+  return '<div class="levelMarkers" data-level="'+item.index+'">'+label+item.stats.map((s,i)=>pin(s,item,i,space)).join('')+'</div>';
+}
+
+function attach(root,block,state,offline){
+  const large=root.classList.contains('enlarged'),floors=block.floors;
+  const size=large?'expanded':root.closest('[data-size]')?.dataset.size||'standard';
   const el=sel=>root.querySelector(sel);
-  let frame=0,drag=null,moved=false,model=null,pins=[],capacity=0;
-  const floor=()=>block.floors[state.floor];
-  function draw(){
+  const stacked=()=>state.mode==='3d';
+  let frame=0,stage,canvas,items,projected=[],lastWidth=0,flight=null;
+  const observer=new ResizeObserver(entries=>{
+    if(entries.some(e=>e.target.clientWidth!==lastWidth))schedule();
+  });
+  state.scenes.length=floors.length;
+  state.floor=fit(state.floor,0,floors.length-1);
+  const itemsFor=index=>{
+    const f=floors[index];
+    const stats=f.rooms.map(r=>roomStats(r,offline));
+    const item={index,name:f.name,rooms:f.rooms,stats};
+    if(state.mode==='list')return item;
+    const {w,h,ink}=f.plan,coords=f.rooms.map(r=>r.x+','+r.y).join(';');
+    let entry=state.scenes[index];
+    if(!entry||entry.w!==w||entry.h!==h||entry.ink!==ink||entry.coords!==coords){
+      entry=state.scenes[index]={w,h,ink,coords,model:createScene(f)};
+    }
+    item.model=entry.model;
+    prepareTexture(item.model,item.rooms,stats,state.mode==='floors'?state.metric:'lights');
+    return item;
+  };
+  function schedule(){if(!frame)frame=requestAnimationFrame(draw)}
+  function roomHeight(width,model){
+    const cap=large?Math.max(230,window.innerHeight*.61):size==='compact'?320:size==='large'?600:455;
+    const {bounds}=model;
+    return Math.round(fit((width-4)*bounds.height/bounds.width+4,142,cap));
+  }
+  function stackHeight(width){
+    const n=items.length;
+    const cap=large?Math.max(180,window.innerHeight*.65/n):size==='compact'?180:size==='large'?330:235;
+    return Math.round(n*fit(width*(n===1 ? .65 : .50),n===1?185:145,cap));
+  }
+  function draw(now){
     frame=0;
-    const stage=el('.planStage'),canvas=el('canvas');
-    const width=stage.clientWidth,height=stage.clientHeight;
-    if(width<200||height<155)return;
-    const borders=labelFrame(width,height,pins.length,model.w/model.h,large);
-    const {slots,insetX,insetY}=borders;
-    const {anchors,roomAt}=paint(canvas,model,{...state,camera,frame:borders},floor().rooms,width,height);
-    stage.anchors=anchors;stage.roomAt=roomAt;
-    if(!pins.length)return;
-    capacity=slots.length;
-    const start=Math.floor(state.room/capacity)*capacity;
-    const pager=el('.roomPages');
-    pager.hidden=pins.length<=capacity;
-    if(!pager.hidden){
-      pager.querySelector('span').textContent='Rom '+(start+1)+'–'+Math.min(pins.length,start+capacity)+' av '+pins.length;
-      pager.firstElementChild.disabled=!start;
-      pager.lastElementChild.disabled=start+capacity>=pins.length;
+    if(state.mode==='floors'){
+      lastWidth=root.clientWidth;
+      const thumbs=root.querySelectorAll('.floorPreview canvas');
+      items.forEach((item,i)=>drawMini(thumbs[i],item));
+      return;
     }
-    const ctx=canvas.getContext('2d');
-    const visible=[],indices=[];
-    for(const [i,[x,y]] of anchors.entries()){
-      const inside=x>=insetX&&x<=width-insetX&&y>=insetY&&y<=height-insetY;
-      if(inside)visible.push(i);
-      if(inside&&i>=start&&i<start+capacity)indices.push(i);
-      else pins[i].style.visibility='hidden';
+    if(!stage||!stage.isConnected)return;
+    const width=lastWidth=stage.clientWidth;
+    if(!width)return;
+    let height=stacked()?stackHeight(width):roomHeight(width,items[0].model);
+    if(flight){
+      const t=fit((now-flight.start)/580,0,1);
+      flight.progress=t*t*(3-2*t);
+      if(t===1){arrive(flight.floor,flight.room,flight.keyboard);return}
+      const u=flight.progress;
+      height=Math.round(flight.fromH+(flight.toH-flight.fromH)*u);
+      // The compact 2D map has no camera row and slightly wider side margins.
+      // Collapse the controls during the flight so the last frame stays put.
+      if(!large){
+        flight.tools.style.height=flight.toolsH*(1-u)+'px';
+        flight.tools.style.marginTop=-4*(1-u)+'px';
+        flight.tools.style.opacity=Math.max(0,1-3*u);
+      }
+      stage.style.marginBottom=(6+4*u)+'px';
     }
-    stage.visible=visible;
-    const places=placeLabels(indices.map(i=>anchors[i]),slots);
-    const color=i=>i===state.room?'#ffce7c':'#d6edff';
-    ctx.lineCap='round';
-    indices.forEach((i,j)=>{
-      const p=pins[i],slot=places[j];
-      p.style.visibility='visible';
-      p.classList.toggle('shortLabel',slot.w<78);
-      p.style.left=(slot.x-slot.w/2)+'px';p.style.top=(slot.y-slot.h/2)+'px';
-      p.style.width=slot.w+'px';p.style.height=slot.h+'px';
-      ctx.beginPath();ctx.moveTo(...slot.port);ctx.lineTo(...anchors[i]);
-      ctx.strokeStyle='#14253dd9';ctx.lineWidth=3.2;ctx.stroke();
-      ctx.strokeStyle=color(i);ctx.lineWidth=i===state.room?1.8:1.25;ctx.stroke();
-    });
-    for(const i of visible){
-      const [x,y]=anchors[i];
-      ctx.beginPath();ctx.arc(x,y,i===state.room?5.5:4.5,0,Math.PI*2);
-      ctx.fillStyle=color(i);ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#172a43';ctx.stroke();
+    if(stage.style.height!==height+'px')stage.style.height=height+'px';
+    projected=paint(canvas,items,state,width,height,flight);
+    positionPins(width,height);
+    if(flight)schedule();
+  }
+  function positionPins(width,height){
+    const ctx=canvas.getContext('2d'),space=stacked();
+    const boxes=[];
+    for(const item of items){
+      const layer=projected.find(p=>p.item===item);
+      const {group,pins,title}=item;
+      group.hidden=!layer;
+      if(!layer)continue;
+      const {anchors,slot,span}=layer;
+      const fade=flight?Math.max(0,1-flight.progress*2.4):1;
+      group.style.opacity=fade;
+      if(!fade)continue;
+      if(title){
+        const top=Math.max(0,slot+2),left=Math.max(2,(width-690)/2);
+        title.style.top=top+'px';title.style.left=left+'px';
+        title.hidden=top+24>height||slot+span<26;
+        if(!title.hidden)boxes.push({t:top,l:left,w:item.titleWidth,h:25});
+      }
+      const points=anchors.map(([x,y],i)=>({x,y,i,w:item.widths[i],h:space?24:43,owns:(u,v)=>layer.hit(u,v)===i}));
+      const places=placeLabels(points,width,height,slot+1,slot+span-1,space,boxes);
+      const visible=new Set();
+      for(const mark of places){
+        const {i,x,y,box}=mark,button=pins[i],s=item.stats[i];
+        visible.add(i);
+        button.classList.toggle('dotOnly',!box);
+        if(box){
+          button.style.left=box.l+'px';button.style.top=box.t+'px';
+          button.style.width=box.w+'px';
+          button.classList.toggle('short',box.w<65);
+        }else{
+          // Keep the titled point tappable even when its full label won't fit.
+          button.style.left=(x-12)+'px';button.style.top=(y-12)+'px';button.style.width='24px';
+        }
+        if(!space&&box)continue;
+        ctx.save();ctx.globalAlpha=fade;
+        const color=s.lights.on?'#ffce69':s.lights.unknown?'#e5cdae':'#b4d0ec';
+        if(box){
+          const px=fit(x,box.l+4,box.l+box.w-4),py=fit(y,box.t+4,box.t+box.h-4);
+          if(Math.hypot(px-x,py-y)>5){
+            ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(px,py);
+            ctx.strokeStyle=color;ctx.lineWidth=1.25;ctx.stroke();
+          }
+        }
+        if(!box||y<box.t||y>box.t+box.h||x<box.l||x>box.l+box.w){
+          ctx.beginPath();ctx.arc(x,y,4,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();ctx.strokeStyle='#172332';ctx.lineWidth=1.5;ctx.stroke();
+        }
+        ctx.restore();
+      }
+      pins.forEach((p,i)=>p.hidden=!visible.has(i));
     }
   }
-  const schedule=()=>{if(!frame)frame=requestAnimationFrame(draw)};
-  function choose(i){
-    state.room=i;
-    pins.forEach((p,n)=>p.setAttribute('aria-current',String(i===n)));
+  function chooseMode(mode,focus){
+    state.mode=mode;
+    state.camera=homeCamera();
+    show();
+    if(!large&&mode==='3d'){
+      root.scrollIntoView({block:'nearest',behavior:reducedMotion()?'instant':'smooth'});
+    }
+    if(focus)el('[data-mode="'+mode+'"]')?.focus({preventScroll:true});
+  }
+  function arrive(index,i,keyboard=false){
+    const animated=!!flight;
+    state.floor=index;state.room=i;
+    flight=null;state.flight=null;
+    chooseMode('map',false);
+    if(animated)stage.classList.add('landed');
+    if(i>=0){
+      const pin=el('[data-room-index="'+i+'"]');
+      pin?.classList.add('arrived');
+      if(keyboard)pin?.focus({preventScroll:true});
+    }else if(keyboard)el('[data-mode="map"]')?.focus({preventScroll:true});
+  }
+  function fly(index,i,keyboard){
+    const source=projected.find(p=>p.item.index===index);
+    // A user may have scrolled past the header to reach the lowest floor.
+    if(!large&&root.getBoundingClientRect().top<0){
+      root.scrollIntoView({block:'start',behavior:reducedMotion()?'instant':'smooth'});
+    }
+    if(!source||reducedMotion())return arrive(index,i,keyboard);
+    state.flight={floor:index,room:i};
+    const tools=el('.houseCamera'),toW=stage.clientWidth-14;
+    flight={floor:index,room:i,keyboard,source,fromH:stage.clientHeight,
+      toW,toH:roomHeight(toW,source.item.model),tools,toolsH:tools.clientHeight,start:performance.now(),progress:0};
+    // Reuse one backing store throughout the transition. Only the clipping
+    // window changes height, avoiding a canvas allocation for every frame.
+    flight.bufferHeight=Math.max(flight.fromH,flight.toH);
+    canvas.style.height=flight.bufferHeight+'px';
+    root.classList.add('flying');
     schedule();
   }
-  function zoom(delta){
-    camera.zoom=fit(camera.zoom+delta,1,3);
-    if(delta)camera.x=null;
-    root.classList.toggle('zoomed',camera.zoom>1);
-    el('[data-zoom="-1"]').disabled=camera.zoom<=1;
-    el('[data-zoom="1"]').disabled=camera.zoom>=3;
-    el('.zoomTools output').textContent=camera.zoom.toLocaleString('nb-NO')+'×';
-    schedule();
+  function click(event){
+    if(flight||document.body.classList.contains('busy'))return;
+    const btn=event.target.closest('button');
+    if(btn){
+      const d=btn.dataset;
+      if(d.mode){if(d.mode!==state.mode)chooseMode(d.mode,event.detail===0);return}
+      if(d.openFloor!==undefined){
+        const index=Number(d.openFloor);
+        if(stacked())fly(index,-1,event.detail===0);
+        else arrive(index,-1,event.detail===0);
+        return;
+      }
+      if(d.roomIndex!==undefined){
+        const i=Number(d.roomIndex);
+        if(stacked())fly(Number(d.level),i,event.detail===0);
+        else state.room=i;
+      }
+      return;
+    }
+    if(!stage||!stage.contains(event.target))return;
+    const rect=stage.getBoundingClientRect(),x=event.clientX-rect.left,y=event.clientY-rect.top;
+    for(const layer of projected){
+      let i=layer.hit(x,y);
+      if(i<0){
+        let reach=17;
+        layer.anchors.forEach(([u,v],j)=>{
+          const distance=Math.hypot(x-u,y-v);
+          if(distance<reach){i=j;reach=distance}
+        });
+      }
+      if(i>=0){
+        if(stacked())fly(layer.item.index,i,false);
+        else layer.item.pins[i].click();
+        return;
+      }
+    }
   }
-  function mode(){
-    root.classList.toggle('flat',state.flat);
-    for(const b of root.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String((b.dataset.mode==='2d')===state.flat));
-    schedule();
-  }
-  const observer=new ResizeObserver(schedule);
   function show(){
-    observer.disconnect();drag=null;moved=false;
-    state.floor=fit(state.floor,0,block.floors.length-1);
-    const {rooms,plan}=floor();
-    state.room=fit(state.room,0,rooms.length-1);
-    if(!state.plan||state.plan.ink!==plan.ink||state.plan.w!==plan.w||state.plan.h!==plan.h){
-      state.model=createScene(plan);state.plan=plan;
+    observer.disconnect();cancelAnimationFrame(frame);frame=0;
+    projected=[];stage=canvas=null;lastWidth=0;
+    const space=stacked();
+    root.classList.remove('flying','zoomed');
+    root.dataset.view=state.mode;
+    root.dataset.density=size;
+    items=(space||state.mode==='floors'?sortedFloors(floors):[state.floor]).map(itemsFor);
+    const header=bar(block,state,large,offline);
+    if(state.mode==='list'){
+      root.innerHTML=header+listing(items[0]);
+      return;
     }
-    model=state.model;
-    root.innerHTML='<div class="planTop"><div class="levelSelect">'+icon('blocks',18)+
-      (block.floors.length===1?'<strong>'+esc(floor().name)+'</strong>':select('showFloor','Velg etasje',block.floors,state.floor))+'</div>'+
-      '<div class="planModes"><button type="button" data-mode="2d">2D</button><button type="button" data-mode="3d">3D</button></div>'+
-      (large?'':'<button class="fullPlan" type="button" data-do="houseFull" aria-label="Forstørr husoversikt">'+expand+'</button>')+'</div>'+
-      '<div class="planStage" role="group" tabindex="0" aria-label="Plantegning. Trykk på et rom for detaljer. Dra sidelengs eller bruk piltastene for å rotere.">'+
-      '<canvas aria-hidden="true"></canvas>'+rooms.map(marker).join('')+'</div>'+
-      '<div class="roomPages" hidden><button type="button" aria-label="Forrige romgruppe" data-page="-1">'+icon('back',17)+'</button>'+
-      '<span></span><button type="button" aria-label="Neste romgruppe" data-page="1">'+icon('next',17)+'</button></div>'+
-      (large?'<div class="zoomTools"><button type="button" data-zoom="-1" aria-label="Zoom ut">−</button><output></output>'+
-        '<button type="button" data-zoom="1" aria-label="Zoom inn">+</button></div>':'')+
-      '<div class="cameraBar">'+(large?'<label>Vinkel<input type="range" name="tilt" min="15" max="68" value="'+Math.round(state.tilt*180/Math.PI)+'"></label>':'<small>Dra for å rotere</small>')+
-      '<button type="button" aria-label="Roter mot venstre" data-turn="-1">'+icon('back',17)+'</button>'+
-      '<button type="button" aria-label="Tilbakestill vinkelen" data-turn="0">'+icon('reload',17)+'</button>'+
-      '<button type="button" aria-label="Roter mot høyre" data-turn="1">'+icon('next',17)+'</button></div>';
-    pins=Array.from(root.querySelectorAll('.roomPin'));
-    for(const btn of root.querySelectorAll('[data-page]'))btn.onclick=()=>{
-      if(camera)zoom(1-camera.zoom);
-      choose(fit((Math.floor(state.room/capacity)+Number(btn.dataset.page))*capacity,0,pins.length-1));
-    };
-    const stage=el('.planStage');
+    if(state.mode==='floors'){
+      root.innerHTML=header+overview(items,state.metric,offline);
+      observer.observe(root);schedule();return;
+    }
+    const hint=space?'Dra for å rotere, knip for å zoome. Velg et rom for å åpne etasjekartet.':'Trykk på et rom for sensorer og lys.';
+    root.innerHTML=header+cameraTools(space,large)+
+      '<div class="planStage" role="group" aria-label="'+hint+'"'+(space||large?' tabindex="0"':'')+'>'+
+      '<canvas aria-hidden="true"></canvas>'+items.map(t=>labels(t,space)).join('')+'</div>';
+    stage=el('.planStage');canvas=el('canvas');
+    const ctx=canvas.getContext('2d');
+    ctx.font=(space?'600 12px ':'600 13px ')+getComputedStyle(root).fontFamily;
+    for(const item of items){
+      item.group=el('.levelMarkers[data-level="'+item.index+'"]');
+      item.title=item.group.querySelector('.layerName');
+      item.titleWidth=item.title?.offsetWidth;
+      item.pins=Array.from(item.group.querySelectorAll('.zonePin'));
+      item.widths=item.stats.map(s=>{
+        const name=Math.ceil(ctx.measureText(s.name).width)+(space?26:14);
+        const facts=Math.ceil(ctx.measureText(s.degrees).width)+(s.lights.total?43:14);
+        return space?fit(name,47,large?155:110):fit(Math.max(name,facts),55,large?170:120);
+      });
+    }
+    bindCamera(stage,state,schedule,large);
     observer.observe(stage);
-    stage.onkeydown=e=>{
-      if(state.flat||!['ArrowLeft','ArrowRight'].includes(e.key))return;
-      e.preventDefault();state.yaw+=e.key==='ArrowLeft'?-.2:.2;schedule();
-    };
-    stage.onpointerdown=e=>{
-      moved=false;
-      if((state.flat&&!(camera?.zoom>1))||e.button!==0||!e.isPrimary||e.target.closest('button'))return;
-      drag={x:e.clientX,y:e.clientY,px:camera?.x||0,py:camera?.y||0,yaw:state.yaw,id:e.pointerId};
-      stage.setPointerCapture(e.pointerId);
-    };
-    stage.onpointermove=e=>{
-      if(!drag||e.pointerId!==drag.id)return;
-      const delta=e.clientX-drag.x,dy=e.clientY-drag.y;
-      if(Math.hypot(delta,dy)>5||moved){
-        moved=true;
-        if(camera?.zoom>1){camera.x=drag.px+delta;camera.y=drag.py+dy}
-        else state.yaw=drag.yaw+delta*.013;
-        schedule();
-      }
-    };
-    stage.onpointerup=stage.onpointercancel=stage.onlostpointercapture=()=>{drag=null};
-    stage.onclick=e=>{
-      if(document.body.classList.contains('busy'))return;
-      const pin=e.target.closest('button');
-      if(pin)return choose(Number(pin.dataset.roomIndex));
-      if(moved||!stage.visible)return;
-      const box=stage.getBoundingClientRect();
-      const xTap=e.clientX-box.left,yTap=e.clientY-box.top;
-      let best=-1,distance=22;
-      for(const i of stage.visible){
-        const [x,y]=stage.anchors[i];
-        const d=Math.hypot(xTap-x,yTap-y);
-        if(d<distance){best=i;distance=d}
-      }
-      if(best<0)best=stage.roomAt(xTap,yTap,stage.visible);
-      if(best>=0)pins[best].click();
-    };
-    for(const btn of root.querySelectorAll('[data-mode]'))btn.onclick=()=>{state.flat=btn.dataset.mode==='2d';if(camera)camera.x=null;mode()};
-    for(const btn of root.querySelectorAll('[data-turn]'))btn.onclick=()=>{
-      if(camera)camera.x=null;
-      const turn=Number(btn.dataset.turn);
-      if(turn)state.yaw+=turn*Math.PI/6;
-      else{state.yaw=initial.yaw;state.tilt=initial.tilt;if(large)el('[name=tilt]').value=Math.round(state.tilt*180/Math.PI)}
-      schedule();
-    };
-    if(large){
-      el('[name=tilt]').oninput=e=>{state.tilt=Number(e.target.value)*Math.PI/180;camera.x=null;schedule()};
-      for(const button of root.querySelectorAll('[data-zoom]'))button.onclick=()=>zoom(Number(button.dataset.zoom)*.5);
-      zoom(0);
-    }
-    mode();choose(state.room);
+    draw(performance.now());
   }
   root.onchange=e=>{
-    if(e.target.name==='showFloor'){state.floor=Number(e.target.value);state.room=0;if(camera)camera.x=null;show()}
+    if(e.target.name==='showFloor'){
+      state.floor=Number(e.target.value);state.room=-1;state.camera=homeCamera();
+    }else if(e.target.name==='summaryMetric')state.metric=metrics[Number(e.target.value)][0];
+    else return;
+    const name=e.target.name;show();
+    el('[name="'+name+'"]')?.focus({preventScroll:true});
   };
+  root.onclick=click;
   show();
-  return ()=>{observer.disconnect();cancelAnimationFrame(frame);root.onchange=null};
+  return ()=>{
+    // A live refresh during the flight must still land on the chosen floor.
+    if(flight){
+      state.mode='map';state.floor=flight.floor;state.room=flight.room;state.camera=homeCamera();state.flight=null;
+    }
+    observer.disconnect();cancelAnimationFrame(frame);
+    root.onchange=root.onclick=null;
+  };
 }
