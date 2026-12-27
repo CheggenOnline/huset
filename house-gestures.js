@@ -2,14 +2,30 @@ const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 export const homeCamera=()=>({zoom:1,x:0,y:0});
 export const orientation={yaw:-.28,tilt:1.08};
 
+// Opening the dimmer can replace the pressed pin. On release a browser
+// may target the new dialog or its backdrop with a compatibility click.
+function consumeRelease(){
+  const controller=new AbortController();
+  const opts={capture:true,signal:controller.signal};
+  const clear=()=>controller.abort();
+  document.addEventListener('pointerdown',clear,opts);
+  document.addEventListener('click',e=>{
+    if(e.detail>0){e.preventDefault();e.stopImmediatePropagation()}
+    clear();
+  },opts);
+}
+
 // Pointer coordinates and pan offsets are in CSS pixels. Pinching keeps
 // the same part of the home between the user's fingers, including after a pan.
-export function bindCamera(stage,state,render,large){
+export function bindGestures(stage,state,render,large,stepFloor){
   const camera=state.camera;
   const pointers=new Map();
   const stack=state.mode==='3d';
-  let base=null,moved=false;
-  const blocked=()=>!!state.flight||document.body.classList.contains('busy');
+  const canZoom=stack||large&&state.mode==='map';
+  let base=null,moved=false,swipe=null,hold;
+  const cancelHold=()=>{clearTimeout(hold);hold=null};
+  const openDimmer=btn=>btn.dispatchEvent(new CustomEvent('roomdim',{bubbles:true}));
+  const blocked=()=>!!state.flight||document.body.matches('.busy,.pulling');
   function controls(){
     const box=stage.closest('.houseView');
     box.classList.toggle('zoomed',camera.zoom>1);
@@ -51,39 +67,72 @@ export function bindCamera(stage,state,render,large){
   function rebase(){base={point:gesture(),camera:{...camera},yaw:state.yaw,tilt:state.tilt}}
   stage.onpointerdown=e=>{
     if(e.button!==0||blocked())return;
-    if(!pointers.size)moved=false;
-    if(!stack&&!large)return;
     if(pointers.size>=2)return;
+    const button=e.target.closest('button');
+    cancelHold();
+    if(!pointers.size){
+      moved=false;
+      swipe=!stack&&camera.zoom===1&&e.isPrimary?{x:e.clientX,y:e.clientY}:null;
+      if(e.isPrimary&&button?.dataset.do==='roomPower'){
+        hold=setTimeout(()=>{
+          if(!stage.isConnected||document.hidden||blocked()||moved)return;
+          moved=true;swipe=null;
+          consumeRelease();openDimmer(button);
+        },480);
+      }
+    }else{moved=true;swipe=null}
     pointers.set(e.pointerId,coords(e));
-    if(pointers.size>1)moved=true;
-    (e.target.closest('button')||stage).setPointerCapture(e.pointerId);
+    if(e.isTrusted)(button||stage).setPointerCapture(e.pointerId);
     rebase();
   };
   stage.onpointermove=e=>{
     if(!pointers.has(e.pointerId)||blocked())return;
     pointers.set(e.pointerId,coords(e));
     const p=gesture(),dx=p.x-base.point.x,dy=p.y-base.point.y;
-    if(p.d){zoom(base.camera.zoom*p.d/base.point.d,base.point,p,base.camera);return}
-    if(!moved&&Math.hypot(dx,dy)<5)return;
-    moved=true;
+    if(p.d){if(canZoom)zoom(base.camera.zoom*p.d/base.point.d,base.point,p,base.camera);return}
+    if(!moved&&Math.hypot(dx,dy)<(stack?5:9))return;
+    moved=true;cancelHold();
+    if(swipe&&Math.abs(dy)>Math.abs(dx))swipe=null;
+    if(!canZoom)return;
     if(camera.zoom>1){
       camera.x=base.camera.x+dx;camera.y=base.camera.y+dy;
     }else if(stack){
       state.yaw=base.yaw+dx*.011;state.tilt=clamp(base.tilt+dy*.004,.44,1.24);
       controls();
-    }
+    }else return;
     render();
   };
   stage.onpointerup=stage.onpointercancel=stage.onlostpointercapture=e=>{
-    if(pointers.delete(e.pointerId))rebase();
+    if(!pointers.delete(e.pointerId))return;
+    cancelHold();rebase();
+    const start=swipe;
+    swipe=null;
+    if(e.type!=='pointerup'||blocked()){moved=true;return}
+    if(!start||pointers.size||camera.zoom!==1)return;
+    const dx=e.clientX-start.x,dy=e.clientY-start.y;
+    if(Math.hypot(dx,dy)>=9)moved=true;
+    if(Math.abs(dx)>=clamp(stage.clientWidth*.15,42,78)&&Math.abs(dx)>Math.abs(dy)*1.5){
+      e.preventDefault();
+      stepFloor(dx<0?1:-1);
+    }
   };
+  stage.addEventListener('contextmenu',e=>{
+    if(e.target.closest('[data-do="roomPower"]'))e.preventDefault();
+  });
+  stage.addEventListener('keydown',e=>{
+    const pin=e.target.closest('[data-do="roomPower"]');
+    if(pin&&e.key==='Enter'&&e.shiftKey&&!blocked()){
+      e.preventDefault();
+      if(!e.repeat)openDimmer(pin);
+    }
+  });
   // A click after a drag or the second half of a pinch must not select a room.
   stage.addEventListener('click',e=>{
     if(blocked()||moved&&e.detail>0){
       e.stopImmediatePropagation();e.preventDefault();
     }
   },true);
-  if(stack||large){
+  if(canZoom){
     stage.addEventListener('wheel',e=>{
       if(blocked()||!large&&!e.ctrlKey&&!e.metaKey&&e.deltaMode===0&&camera.zoom===1&&e.deltaY>0)return;
       e.preventDefault();
@@ -99,4 +148,5 @@ export function bindCamera(stage,state,render,large){
     if(tilt)tilt.oninput=()=>{state.tilt=Number(tilt.value)*Math.PI/180;render()};
     controls();
   }
+  return cancelHold;
 }

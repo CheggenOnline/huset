@@ -1,5 +1,5 @@
 import {icon} from './icons.js';
-import {appearance,shortcut,moodTones,sectionNames,tileSizes,sizeFor} from './homey.js?v=11';
+import {appearance,shortcut,moodTones,sectionNames,tileSizes,sizeFor} from './homey.js?v=14';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 export const names=sectionNames;
@@ -9,13 +9,18 @@ export function newForm(){
     Object.keys(names).map(type=>'<label><input type="radio" name="type" value="'+type+'" required '+
       (type==='devices'?'checked':'')+'><span>'+icon(symbols[type],22)+names[type]+'</span></label>').join('')+
     '</fieldset><label class="field">Navn på seksjonen<input name="name" type="text" required maxlength="40" placeholder="For eksempel Stue"></label>'+
-    sizeField({})+'<button type="submit" class="primary">Legg til seksjon</button></form>';
+    sizeField({})+zoneFilterField({type:'devices'})+'<button type="submit" class="primary">Legg til seksjon</button></form>';
 }
 export function sizeField(block){
   const choices={...((!block.type||block.type==='devices')?{'':'Følg standardvalget'}:{}),...tileSizes};
   const current=block.size||(Object.hasOwn(choices,'')?'':'standard');
   return '<label class="field sizeField">Flisstørrelse<select name="size">'+Object.entries(choices).map(([k,v])=>
     '<option value="'+k+'" '+(k===current?'selected':'')+'>'+v+'</option>').join('')+'</select></label>';
+}
+export function zoneFilterField(block){
+  if(block.type!=='devices')return '';
+  return '<div class="menugroup zoneSetting"><label class="headingOption"><span>Vis sonefilter<small>Filtrer enhetene i denne seksjonen etter rom</small></span>'+
+    '<input type="checkbox" role="switch" aria-label="Vis sonefilter" name="showZoneFilter" '+(block.showZoneFilter===false?'':'checked')+'></label></div>';
 }
 export function nameField(block){
   return '<label class="field">Navn på seksjonen<input type="text" name="sectionName" maxlength="40" required value="'+esc(block.name)+'"></label>';
@@ -63,10 +68,11 @@ export function selection(block,catalog){
   const selected=new Set(saved.map(t=>t.id));
   const items=[...saved,...catalog.items.filter(t=>!selected.has(t.id))];
   const size=block.size||(block.type==='devices'?'':'standard');
-  return {size,originalSize:size,id:block.id,key:block.type,name:block.name,title:block.name,items,source,original:selected,chosen:new Set(selected),onlyChosen:false};
+  const showZoneFilter=block.showZoneFilter!==false;
+  return {size,originalSize:size,showZoneFilter,originalShowZoneFilter:showZoneFilter,id:block.id,key:block.type,name:block.name,title:block.name,items,source,original:selected,chosen:new Set(selected),onlyChosen:false};
 }
 export function selectionChanged(p){
-  return p.size!==p.originalSize||p.name!==p.title.trim()||p.chosen.size!==p.original.size||[...p.chosen].some(id=>!p.original.has(id));
+  return p.showZoneFilter!==p.originalShowZoneFilter||p.size!==p.originalSize||p.name!==p.title.trim()||p.chosen.size!==p.original.size||[...p.chosen].some(id=>!p.original.has(id));
 }
 export function pickerRows(p,query){
   const q=query.trim().toLocaleLowerCase('nb');

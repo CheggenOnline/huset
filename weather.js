@@ -1,5 +1,5 @@
 import {icon} from './icons.js';
-import {getWeather} from './homey.js?v=11';
+import {getWeather} from './homey.js?v=14';
 
 const hour=3600000;
 const clock=new Intl.DateTimeFormat('nb-NO',{timeZone:'Europe/Oslo',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
@@ -65,10 +65,10 @@ export function updateWeather(profile,force=false){
     return;
   }
   if(!profile){state={rows:demo(),demo:true};paint();return}
-  if(state?.profile===profile&&(state.loading||(!force&&Date.now()<state.next))){paint();return}
+  if(state?.profile===profile&&(state.loading||(!force&&Date.now()<state.next))){paint();return state.promise}
   const task=state={profile,loading:true,rows:[],next:Date.now()+15*60000};
   paint();
-  (async()=>{
+  return task.promise=(async()=>{
     try{
       try{task.rows=forecast(await getWeather(profile))}catch(e){if(e.status===403)throw e}
       if(!task.rows.length)task.rows=forecast(await getWeather(profile,false),Date.now(),true);

@@ -12,7 +12,7 @@ Opprett nøkler i [Homey Web App](https://my.homey.app/) under **Settings → AP
 
 ## Status og vær
 
-Trekk ned øverst på dashboardet og slipp for å oppdatere status og vær. Huset fortsetter å hente enhetsstatus automatisk mens appen er åpen.
+Trekk ned øverst på dashboardet og slipp for å oppdatere status og vær. Innholdet følger fingeren. Hjulet øverst snurrer mens oppdateringen pågår. Huset fortsetter å hente enhetsstatus automatisk mens appen er åpen.
 
 Trykk på værfeltet under hilsenen for å se inntil 12 timer fra [Homeys værvarsel](https://athombv.github.io/node-homey-api/HomeyAPIV3Local.ManagerWeather.html). Huset henter varselet hvert kvarter og bruker været for posisjonen i Homey. Ingen ny værtjeneste eller posisjon fra iPhonen trengs. Hvis timevarselet mangler, prøver Huset å hente været nå.
 
@@ -40,6 +40,8 @@ Tomme seksjoner vises bare under **Rediger oppsett**. Du kan fylle dem senere. T
 
 Velg **Flisstørrelse** når du lager eller redigerer en seksjon. **Kompakt**, **Standard** og **Stor** gjelder bare den blokken. For enheter kan du også velge **Følg standardvalget**, som følger **Appearance**. Store enhetsfliser bruker hele bredden på iPhone.
 
+Enhetsseksjoner har **Vis sonefilter** under **Rediger oppsett → Rediger**. Slå av bryteren for å skjule raden med rom og vise alle enhetene i akkurat den seksjonen. Valget er på som standard og deles mellom telefonene.
+
 ## Oversikt hus
 
 1. Velg **Innstillinger → Rediger oppsett → Legg til seksjon → Oversikt hus**. Gi seksjonen et navn og trykk **Legg til seksjon**.
@@ -48,16 +50,18 @@ Velg **Flisstørrelse** når du lager eller redigerer en seksjon. **Kompakt**, *
 4. Velg **Kjeller** i etasjelisten for å legge til en kjeller. På en tom etasje endres navnet til **Kjeller**. Har etasjen allerede en tegning, får kjelleren en egen plass. Last opp kjellertegningen og marker rommene. Bruk **Legg til etasje** for flere etasjer. Nummereringen starter på **1. etasje** selv om du legger til kjelleren først. Avslutt med **Lagre husoversikt**. Å bytte tegning beholder markørenes relative plassering. Sjekk dem før lagring.
 5. Bytt visning øverst på flisen. Knappen oppe til høyre forstørrer oversikten.
 
-- **Kart** viser romnavn, temperatur og antall tente lys i hvert rom. Velg etasje øverst til venstre. Trykk på et rom for å se målinger og styre lys i et eget vindu.
+I **Kart** og **Rom** kan du sveipe mot venstre for neste etasje og mot høyre for forrige. Rekkefølgen følger etasjevelgeren øverst til venstre. På et innzoomet kart flytter du tegningen ved å dra. Trykk på zoomtallet for å gå tilbake til 1×.
+
+- **Kart** viser romnavn, temperatur når den finnes og antall tente lys i rommet. Trykk på romnavnet for å slå lyset av eller på. Hold inne for å få opp lysstyrken, eller bruk Skift + Enter på tastaturet. Dra glidebryteren og slipp for å sette samme nivå på de dimbare lysene.
 - **Etasjer** viser alle planene med miniatyrbilder. Velg temperatur, luftfuktighet eller lys øverst til venstre. Trykk på en etasje for å åpne kartet.
 - **Rom** viser temperatur, luftfuktighet og antall tente lys for hvert rom i valgt etasje. Trykk på en rad for å åpne rommet.
 - **3D** viser etasjene over hverandre. Varme, gule områder og gule punkter viser hvor det er lys på. Dra sidelengs for å rotere og opp eller ned for å endre vinkelen. Bruk to fingre, musehjulet eller pluss og minus for å zoome. Når du har zoomet inn, kan du dra for å flytte huset og bruke pilene for å rotere. Trykk på zoomtallet for å tilbakestille visningen. Trykk på et rompunkt for å gå over til kartet med rommet markert.
 
-En strek betyr at en måling mangler. Et spørsmålstegn ved en lyspære betyr at lysstatusen er ukjent. Et plusstegn etter antallet betyr at noen lys mangler status. Hvert lys telles én gang i hustotalen, også når samme sone er markert flere steder.
+I **Rom** og **Etasjer** betyr en strek at en måling mangler. Et spørsmålstegn ved en lyspære betyr at lysstatusen er ukjent. Et plusstegn etter antallet betyr at noen lys mangler status. Hvert lys telles én gang i hustotalen, også når samme sone er markert flere steder.
 
 Huset bruker sone-ID-en og tar med enheter som ligger direkte i den valgte sonen. Underliggende rom velges separat. Begge telefonene følger endringer ved neste statusoppdatering, også når en sone har fått nytt navn. Navnet på kartet kan du velge selv. Du kan koble til et tomt rom før du setter inn enhetene.
 
-Huset viser målinger, målerstander og alarmer med tall eller ja/nei-verdier. Automatisk visning prioriterer temperatur når den er tilgjengelig. Lys omfatter enheter Homey har registrert som lys, også stikkontakter satt opp som lys. Bare lys med en tilgjengelig av/på-bryter kan styres. Hvis et lys krever bekreftelse på en enhetsflis, gjelder det også på kartet.
+Huset viser målinger, målerstander og alarmer med tall eller ja/nei-verdier. Automatisk visning prioriterer temperatur når den er tilgjengelig. Lys omfatter enheter Homey har registrert som lys, også stikkontakter satt opp som lys. Ved direkte styring brukes tilgjengelige av/på-brytere og dimmere. Hvis et lys krever bekreftelse på en enhetsflis, gjelder det også på kartet.
 
 Tidligere markører beholder målingene sine til du velger en sone. Du kan gå tilbake til **Velg målinger manuelt** for å bruke de tidligere valgene igjen.
 
@@ -65,9 +69,17 @@ Telefonen lager en forenklet strektegning og gir lange vannrette og loddrette st
 
 Fjern adresse og annen privat tekst før opplasting. Huset behandler bildet i nettleseren. En forenklet tegning, etasje- og romnavn, markører, sone-ID-er og valgte sensorreferanser lagres i den delte Homey-variabelen. Alle med lesetilgang til den variabelen kan hente dette. Originalfilen, bildeinformasjon og måleverdier sendes ikke til GitHub eller lagres i variabelen. I demomodus lagres oppsettet bare lokalt. Hvis oppsettet blir for stort, beskjær tegningene eller bruk tegninger med færre detaljer.
 
+### Lys per sone
+
+Åpne **Innstillinger → Lys per sone** som administrator. Velg en sone og angi en Homey Mood for **Lys på**, **Lys av** eller begge. Moods i sonen vises først. Velger du en Mood fra en annen sone, vil Homey styre enhetene som inngår i den stemningen. En Mood trenger ingen egen flis på dashboardet. Velg **Lagre valg** for å dele oppsettet med begge telefonene.
+
+Når minst ett av de styrbare lysene i rommet er på, bruker et trykk på romnavnet i Kart valget for **Lys av**. Ellers brukes **Lys på**. Velg **Styr lys direkte** for å slå alle styrbare lys i rommet av eller på i stedet. Dette er standardvalget for begge retninger. Huset trenger kjent lysstatus for å avgjøre hvilken handling som passer.
+
+Dimming bruker alltid lysenes dimmere. Hvis Homey avviser en valgt Mood, gir Huset beskjed. Du kan velge en annen Mood eller gå tilbake til direkte styring i menyen.
+
 ### Ved oppdatering
 
-Åpne den oppdaterte versjonen på begge telefonene. Huset leser de eksisterende seksjonene i samme rekkefølge. Når oppsettet krever flere seksjoner, egne størrelser eller en husoversikt, lagres det i nytt format i den samme Homey-variabelen. En eldre versjon kan ikke lese eller overskrive dette formatet. Lukk og åpne appen på nytt hvis en telefon fortsatt viser den gamle menyen.
+Åpne den oppdaterte versjonen på begge telefonene. Huset leser de eksisterende seksjonene i samme rekkefølge. Når oppsettet krever flere seksjoner, egne størrelser, en husoversikt, skjulte sonefiltre eller Moods per sone, lagres det i nytt format i den samme Homey-variabelen. En eldre versjon kan ikke lese eller overskrive dette formatet. Lukk og åpne appen på nytt hvis en telefon fortsatt viser den gamle menyen.
 
 ### Virtuelle trykknapper
 
@@ -83,7 +95,7 @@ Slå av **Vis overskrifter** for å skjule alle seksjonsnavn, inkludert den egen
 
 Administrator velger eksisterende stemninger fra Homey ved å trykke **Rediger** på en Moods-seksjon under **Rediger oppsett**. Trykk på en flis for å aktivere stemningen. Fargen er et kjennetegn du kan endre med blyanten. Den viser ikke om stemningen er aktiv.
 
-Administrator trenger **Vis Moods** for å hente listen. Hver telefon som skal aktivere stemninger trenger **Still inn Moods**. Huset bruker [Homeys egne funksjoner for Moods](https://athombv.github.io/node-homey-api/HomeyAPIV3Local.ManagerMoods.html). Appen lagrer kun flisens ID, navn, rom, farge og innstillinger for bekreftelse.
+Administrator trenger **Vis Moods** for å hente listen. Hver telefon som skal aktivere stemninger trenger **Still inn Moods**. Huset bruker [Homeys egne funksjoner for Moods](https://athombv.github.io/node-homey-api/HomeyAPIV3Local.ManagerMoods.html). Appen lagrer flisens ID, navn, rom, farge og innstillinger for bekreftelse. For **Lys per sone** lagres kun sone-ID og ID-ene til de valgte stemningene i Homey-variabelen.
 
 ## Velg høyttalere
 

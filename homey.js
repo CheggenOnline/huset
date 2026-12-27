@@ -1,6 +1,6 @@
 import {discover,isSonos,playSelection,prepareGroup,groupVolumeCommand} from './sonos.js?v=10';
 
-import {cleanFloors,houseCatalog,liveHouse} from './house-model.js?v=13';
+import {cleanFloors,houseCatalog,liveHouse} from './house-model.js?v=14';
 
 // Only the panel definition is shared. Live values and keys are never written to the variable.
 export const variableName = 'Huset_Dashboard_v1';
@@ -193,11 +193,16 @@ function moodTone(mood){
 }
 export async function catalog(c,section='all') {
   check(c.owner,'Bare den som redigerer kan legge til enheter.');
-  if(section==='moods'){
+  if(section==='moods'||section==='zoneMoods'){
     const [raw,zones]=await Promise.all([request(c,'moods/mood'),request(c,'zones/zone').catch(()=>null)]);
     const items=itemList(raw).map(m=>({id:'m_'+m.id,kind:'mood',name:String(m.name||'Mood').slice(0,60),
+      ...(section==='zoneMoods'?{zoneId:m.zone}:{}),
       room:String(zones?.[m.zone]?.name||m.zoneName||'Hjem').slice(0,36),tone:moodTone(m),confirm:false}));
     items.sort((a,b)=>(a.room+a.name).localeCompare(b.room+b.name,'nb'));
+    if(section==='zoneMoods'){
+      check(zones,'Kunne ikke hente soner. Sjekk «Vis soner» i Homey.');
+      return {items,zones:houseCatalog({},zones).zones};
+    }
     return {items,noZones:!zones};
   }
   const needDevices=section!=='flows',needFlows=section!=='devices';
@@ -255,9 +260,25 @@ function card(t,type){
 export function validBlockId(id,type){
   return Object.hasOwn(sectionNames,type)&&(id===type||typeof id==='string'&&/^s_[a-zA-Z0-9_-]{1,64}$/.test(id));
 }
+function cleanZoneMoods(settings,invalid){
+  check(Array.isArray(settings),invalid);
+  const seen=new Set();
+  return settings.map(row=>{
+    check(typeof row?.zone==='string'&&validId.test(row.zone)&&!seen.has(row.zone),invalid);
+    seen.add(row.zone);
+    const item={zone:row.zone};
+    for(const key of ['on','off']){
+      if(row[key]===undefined)continue;
+      check(typeof row[key]==='string'&&/^m_[a-zA-Z0-9_-]{1,100}$/.test(row[key]),invalid);
+      item[key]=row[key];
+    }
+    check(item.on||item.off,invalid);
+    return item;
+  });
+}
 export function layout(input){
   const invalid='Variabelen '+variableName+' har ukjent innhold. Den blir ikke overskrevet.';
-  check([1,2,3,4].includes(input?.schema)&&Number.isSafeInteger(input.rev)&&input.rev>0,invalid);
+  check([1,2,3,4,5].includes(input?.schema)&&Number.isSafeInteger(input.rev)&&input.rev>0,invalid);
   if(input.schema===1){
     check(Array.isArray(input.tiles)&&input.tiles.length<=150&&input.tiles.every(t=>t&&t.kind!=='mood')&&
       Array.isArray(input.moods??[])&&input.blocks===undefined,invalid);
@@ -273,6 +294,7 @@ export function layout(input){
       check(Object.hasOwn(tileSizes,b.size),invalid);
       if(b.size!=='standard'||b.type==='devices')block.size=b.size;
     }
+    if(b.type==='devices'&&b.showZoneFilter===false)block.showZoneFilter=false;
     if(b.type==='house'){
       check(b.items===undefined&&b.music==null,invalid);
       return {...block,floors:cleanFloors(b.floors)};
@@ -287,7 +309,9 @@ export function layout(input){
     check(new Set(items.map(t=>t.id)).size===items.length,'Et kort kan bare velges én gang per seksjon.');
     return {...block,items};
   });
-  return {schema:2,name:str(input.name,24),rev:input.rev,appearance:appearance(input.appearance),blocks:clean};
+  const zoneMoods=cleanZoneMoods(input.zoneMoods??[],invalid);
+  return {schema:2,name:str(input.name,24),rev:input.rev,appearance:appearance(input.appearance),blocks:clean,
+    ...(zoneMoods.length?{zoneMoods}:{})};
 }
 function parse(v){
   check(v?.name===variableName&&v.type==='string'&&typeof v.value==='string','Sjekk tekstvariabelen '+variableName+' i Homey.');
@@ -309,6 +333,7 @@ function parse(v){
 function serialize(board){
   // Preserve the old wire format while the four original slots are enough.
   // A custom layout uses a newer schema, so older clients cannot erase it.
+  if(board.zoneMoods?.length||board.blocks.some(b=>b.showZoneFilter===false))return JSON.stringify({...board,schema:5});
   if(board.blocks.some(b=>b.floors?.some(f=>f.rooms.some(r=>r.zoneId))))return JSON.stringify({...board,schema:4});
   if(board.blocks.some(b=>b.size||b.type==='house'))return JSON.stringify({...board,schema:3});
   if(board.blocks.length!==sectionIds.length||board.blocks.some(b=>b.id!==b.type||

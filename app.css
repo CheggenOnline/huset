@@ -84,10 +84,16 @@ h1{font-size:clamp(2.25rem,3.7vw,3.45rem);font-weight:650;letter-spacing:-.046em
 .compactTile .caption strong{font-size:1rem;display:block;line-height:1.18;overflow-wrap:anywhere;hyphens:auto}
 .compactTile .caption small{display:block;color:#aad3ff;line-height:1.22;margin-top:3px;font-variant-numeric:tabular-nums}
 footer{justify-content:center;gap:17px;margin:30px auto 0;font-size:.94rem;color:#a0b0c6}
-.pullRefresh{display:flex;align-items:center;gap:8px;position:fixed;top:calc(6px + env(safe-area-inset-top));left:50%;z-index:105;pointer-events:none;white-space:nowrap;border-radius:22px;padding:10px 16px;font-size:.88rem;font-weight:550;border:1px solid var(--line);background:#202f47;box-shadow:0 5px 24px #0005}
-.pullRefresh.ready{background:#cce4ff;color:#102848}
-.pullRefresh svg{transition:transform .14s}
-.pullRefresh.ready svg{transform:rotate(180deg)}
+body>.wrap,body>.photo{transform:translateY(var(--pull-y));transition:transform .24s cubic-bezier(.2,.7,.3,1)}
+.pullRefresh{position:fixed;top:env(safe-area-inset-top);left:0;right:0;display:flex;align-items:center;justify-content:center;pointer-events:none;overflow:hidden;height:var(--pull-y,0px);transition:height .24s cubic-bezier(.2,.7,.3,1);color:var(--blue);z-index:2}
+.pullRefresh i{width:25px;height:25px;flex:none;border-radius:50%;border:3px solid #a7ceff45;border-top-color:currentColor;border-right-color:currentColor;transform:rotate(var(--turn,0deg));opacity:.65}
+.pullRefresh.ready i{opacity:1;color:#daecff}
+.pullRefresh span{position:absolute;clip-path:inset(50%);white-space:nowrap}
+.pulling>.wrap,.pulling>.photo,.pulling .pullRefresh{transition:none}
+.refreshing .pullRefresh i{animation:refreshSpin .74s linear infinite}
+.refreshing.busy .wrap::after{display:none}
+@keyframes refreshSpin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.pullRefresh span{position:static;clip-path:none;margin-left:9px}}
 .waiting,.center{text-align:center;padding:30px 12px;color:var(--secondary)}
 .empty{padding:28px;background:var(--panel);border:1px solid var(--line);border-radius:20px;text-align:center}
 .empty svg{margin:auto;color:var(--blue)}
@@ -609,6 +615,19 @@ legend{padding:0 0 7px}
 .classicSample i{position:absolute;right:10px;top:14px;width:34px;height:20px;border-radius:12px;background:#5298fa}
 .classicSample i:after{content:"";background:white;width:16px;height:16px;border-radius:50%;position:absolute;top:2px;right:2px}
 .headingOption{cursor:pointer;gap:14px;padding:14px 15px;line-height:1.3;font-weight:570}
+.zoneSetting .headingOption input{flex-shrink:0}
+.zoneMood+.zoneMood{border-top:1px solid var(--line)}
+.zoneMood summary{display:flex;align-items:center;gap:12px;padding:13px;list-style:none}
+.zoneMood summary::-webkit-details-marker{display:none}
+.zoneMood summary span{flex:1;min-width:0;overflow-wrap:anywhere}
+.zoneMood summary small{display:block;margin-top:3px}
+.zoneMood summary svg{color:var(--secondary)}
+.zoneMood.configured summary svg:first-child{color:var(--yellow)}
+.zoneMood[open] summary svg:last-child{transform:rotate(180deg)}
+.zoneMood>div{padding:0 12px 14px;display:grid;gap:9px}
+.zoneMood label{display:grid;align-items:center;grid-template-columns:54px minmax(0,1fr);gap:6px;font-size:.92rem}
+.zoneMood select{margin:0;min-width:0;height:46px;text-overflow:ellipsis}
+.busy #zoneMoodsForm{pointer-events:none}
 .headingOption+.headingOption{border-top:1px solid var(--line)}
 .headingOption small{display:block;margin-top:3px;line-height:1.3}
 .headingOption input[type=checkbox]{appearance:none;-webkit-appearance:none;border-radius:26px;width:48px;height:29px;padding:3px;background:#465368;cursor:pointer}
@@ -784,6 +803,15 @@ legend{padding:0 0 7px}
   .zonePin.arrived{animation:arriveRoom 1.15s ease-out}
 }
 .zoneList,.allFloors{padding:0 13px 7px}
+.zoneList,.houseView[data-view="list"] .houseEmpty{touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none}
+.houseView[data-view="map"] .planStage,.zonePin[aria-disabled="true"]{cursor:default}
+.zonePin[data-do="roomPower"]{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+dialog:has(.mapDimmer){margin:auto;width:min(360px,calc(100vw - 36px));border:1px solid var(--line);border-radius:24px;--pad:21px}
+dialog:has(.mapDimmer) .sheetBody{padding-bottom:14px}
+.mapDimmer{padding-top:0}
+.mapDimmer input{margin:0;touch-action:none}
+.mapDimmer output{font-size:1.12rem}
+.mapDimmer label{font-weight:600}
 .zoneRow,.zoneHead{display:grid;align-items:center;grid-template-columns:minmax(0,1fr) 19% 18% 16%;gap:4px;width:100%;text-align:right}
 .zoneHead{font-size:.77rem;color:#b1c6df;padding:1px 0 7px}
 .zoneHead span:first-child{text-align:left}

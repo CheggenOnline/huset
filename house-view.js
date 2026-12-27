@@ -1,7 +1,7 @@
 import {icon,roomIcon} from './icons.js';
 import {createScene,prepareTexture,paint,drawMini} from './house-scene.js?v=13';
 import {roomStats,lightsFor,rangeOf,sortedFloors,placeLabels} from './house-labels.js?v=13';
-import {bindCamera,homeCamera,orientation} from './house-gestures.js?v=13';
+import {bindGestures,homeCamera,orientation} from './house-gestures.js?v=14';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fit=(n,min,max)=>Math.max(min,Math.min(n,max));
@@ -18,7 +18,7 @@ export function resetViews(){
   for(const stop of mounted.values())stop();
   mounted.clear();views.clear();
 }
-export function mountViews(blocks,offline=false){
+export function mountViews(blocks,offline=false,zoneMoods=[]){
   const active=new Map(blocks.filter(b=>b.floors?.length).map(b=>[b.id,b]));
   for(const stop of mounted.values())stop();
   mounted.clear();
@@ -29,7 +29,7 @@ export function mountViews(blocks,offline=false){
     if(!views.has(id))views.set(id,initial());
     const state=views.get(id);
     const shadow=!root.classList.contains('enlarged')&&document.querySelector('.houseView.enlarged[data-block="'+id+'"]');
-    mounted.set(root,attach(root,block,shadow?{...state,camera:homeCamera()}:state,offline));
+    mounted.set(root,attach(root,block,shadow?{...state,camera:homeCamera()}:state,offline,zoneMoods));
   }
 }
 
@@ -123,12 +123,24 @@ function overview(items,metric,offline){
   }).join('')+'</div>';
 }
 function pin(s,item,i,space){
-  const title=esc(s.name),summary=esc([s.name,s.degrees==='–'?'Ingen temperatur':s.degrees,s.lights.text,s.alert].filter(Boolean).join(', '));
+  const title=esc(s.name),temp=Number.isFinite(s.temp)?s.degrees:'';
+  const facts=(temp?'<span>'+temp+'</span>':'')+bulb(s.lights);
+  const lights=item.rooms[i].lights||[];
+  const switches=lights.filter(l=>l.writable);
+  const known=switches.length?switches:lights.filter(l=>typeof l.on==='boolean');
+  const on=known.some(l=>l.on);
+  const mood=item.zoneMoods.find(m=>m.zone===item.rooms[i].zoneId)?.[on?'off':'on'];
+  const canSwitch=!item.offline&&(switches.length||known.length&&mood);
+  const canDim=!item.offline&&lights.some(l=>l.dim!==undefined);
+  const action=canSwitch?(on?'Slå av lys':'Slå på lys'):'';
+  const summary=esc([s.name,temp,s.lights.text,s.alert,action,canDim?'Hold inne for å dimme':''].filter(Boolean).join(', '));
+  const control='data-do="roomPower" aria-label="'+summary+'"'+(canDim?' aria-keyshortcuts="Shift+Enter"':'')+
+    (!canSwitch&&!canDim?' aria-disabled="true"':'');
   return '<button type="button" class="zonePin'+(s.lights.on?' glowing':s.lights.unknown?' uncertain':'')+
     '" data-room-index="'+i+'" data-level="'+item.index+'" title="'+title+'" '+
-    (space?'aria-label="Vis '+title+' på kartet for '+esc(item.name)+', '+esc(s.lights.text)+'"':'aria-label="'+summary+'" data-do="houseRoom" aria-haspopup="dialog"')+'>'+
+    (space?'aria-label="Vis '+title+' på kartet for '+esc(item.name)+', '+esc(s.lights.text)+'"':control)+'>'+
     '<span class="pinName">'+title+'</span>'+
-    (space?'':'<span class="pinFacts"><span>'+s.degrees+'</span>'+bulb(s.lights)+'</span>')+
+    (space||!facts?'':'<span class="pinFacts">'+facts+'</span>')+
     (s.alert&&!space?'<span class="pinAlert" title="'+esc(s.alert)+'">'+icon('warn',13)+'</span>':'')+'</button>';
 }
 function labels(item,space){
@@ -136,12 +148,13 @@ function labels(item,space){
   return '<div class="levelMarkers" data-level="'+item.index+'">'+label+item.stats.map((s,i)=>pin(s,item,i,space)).join('')+'</div>';
 }
 
-function attach(root,block,state,offline){
+function attach(root,block,state,offline,zoneMoods){
   const large=root.classList.contains('enlarged'),floors=block.floors;
+  if(!large&&state.mode==='map')state.camera=homeCamera();
   const size=large?'expanded':root.closest('[data-size]')?.dataset.size||'standard';
   const el=sel=>root.querySelector(sel);
   const stacked=()=>state.mode==='3d';
-  let frame=0,stage,canvas,items,projected=[],lastWidth=0,flight=null;
+  let frame=0,stage,canvas,items,projected=[],lastWidth=0,flight=null,stopGesture;
   const observer=new ResizeObserver(entries=>{
     if(entries.some(e=>e.target.clientWidth!==lastWidth))schedule();
   });
@@ -150,7 +163,7 @@ function attach(root,block,state,offline){
   const itemsFor=index=>{
     const f=floors[index];
     const stats=f.rooms.map(r=>roomStats(r,offline));
-    const item={index,name:f.name,rooms:f.rooms,stats};
+    const item={index,name:f.name,rooms:f.rooms,stats,offline,zoneMoods};
     if(state.mode==='list')return item;
     const {w,h,ink}=f.plan,coords=f.rooms.map(r=>r.x+','+r.y).join(';');
     let entry=state.scenes[index];
@@ -313,7 +326,8 @@ function attach(root,block,state,offline){
       }
       return;
     }
-    if(!stage||!stage.contains(event.target))return;
+    // A tap on a bare floor must never switch the nearest light.
+    if(!stacked()||!stage||!stage.contains(event.target))return;
     const rect=stage.getBoundingClientRect(),x=event.clientX-rect.left,y=event.clientY-rect.top;
     for(const layer of projected){
       let i=layer.hit(x,y);
@@ -325,13 +339,25 @@ function attach(root,block,state,offline){
         });
       }
       if(i>=0){
-        if(stacked())fly(layer.item.index,i,false);
-        else layer.item.pins[i].click();
+        fly(layer.item.index,i,false);
         return;
       }
     }
   }
+  function changeFloor(index,step=0){
+    if(index<0||index>=floors.length)return;
+    state.floor=index;state.room=-1;state.camera=homeCamera();
+    show();
+    if(step&&!reducedMotion()){
+      el('.planStage,.zoneList,.houseEmpty')?.animate([
+        {transform:'translateX('+step*22+'px)',opacity:.55},
+        {transform:'translateX(0)',opacity:1}
+      ],{duration:170,easing:'ease-out'});
+    }
+  }
+  const stepFloor=step=>changeFloor(state.floor+step,step);
   function show(){
+    stopGesture?.();
     observer.disconnect();cancelAnimationFrame(frame);frame=0;
     projected=[];stage=canvas=null;lastWidth=0;
     const space=stacked();
@@ -342,13 +368,14 @@ function attach(root,block,state,offline){
     const header=bar(block,state,large,offline);
     if(state.mode==='list'){
       root.innerHTML=header+listing(items[0]);
+      stopGesture=bindGestures(el('.zoneList,.houseEmpty'),state,schedule,large,stepFloor);
       return;
     }
     if(state.mode==='floors'){
       root.innerHTML=header+overview(items,state.metric,offline);
       observer.observe(root);schedule();return;
     }
-    const hint=space?'Dra for å rotere, knip for å zoome. Velg et rom for å åpne etasjekartet.':'Trykk på et rom for sensorer og lys.';
+    const hint=space?'Dra for å rotere, knip for å zoome. Velg et rom for å åpne etasjekartet.':'Trykk på romnavnet for å slå lyset av eller på. Hold inne for å dimme.';
     root.innerHTML=header+cameraTools(space,large)+
       '<div class="planStage" role="group" aria-label="'+hint+'"'+(space||large?' tabindex="0"':'')+'>'+
       '<canvas aria-hidden="true"></canvas>'+items.map(t=>labels(t,space)).join('')+'</div>';
@@ -362,20 +389,20 @@ function attach(root,block,state,offline){
       item.pins=Array.from(item.group.querySelectorAll('.zonePin'));
       item.widths=item.stats.map(s=>{
         const name=Math.ceil(ctx.measureText(s.name).width)+(space?26:14);
-        const facts=Math.ceil(ctx.measureText(s.degrees).width)+(s.lights.total?43:14);
+        const facts=Math.ceil(ctx.measureText(Number.isFinite(s.temp)?s.degrees:'').width)+(s.lights.total?43:14);
         return space?fit(name,47,large?155:110):fit(Math.max(name,facts),55,large?170:120);
       });
     }
-    bindCamera(stage,state,schedule,large);
+    stopGesture=bindGestures(stage,state,schedule,large,stepFloor);
     observer.observe(stage);
     draw(performance.now());
   }
   root.onchange=e=>{
-    if(e.target.name==='showFloor'){
-      state.floor=Number(e.target.value);state.room=-1;state.camera=homeCamera();
-    }else if(e.target.name==='summaryMetric')state.metric=metrics[Number(e.target.value)][0];
-    else return;
-    const name=e.target.name;show();
+    const name=e.target.name;
+    if(name==='showFloor')changeFloor(Number(e.target.value));
+    else if(name==='summaryMetric'){
+      state.metric=metrics[Number(e.target.value)][0];show();
+    }else return;
     el('[name="'+name+'"]')?.focus({preventScroll:true});
   };
   root.onclick=click;
@@ -385,7 +412,7 @@ function attach(root,block,state,offline){
     if(flight){
       state.mode='map';state.floor=flight.floor;state.room=flight.room;state.camera=homeCamera();state.flight=null;
     }
-    observer.disconnect();cancelAnimationFrame(frame);
+    stopGesture?.();observer.disconnect();cancelAnimationFrame(frame);
     root.onchange=root.onclick=null;
   };
 }

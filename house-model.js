@@ -76,7 +76,8 @@ function lightFor(d){
   const level=available&&dim?.getable!==false&&Number.isFinite(dim?.value)?Math.round(Math.min(1,Math.max(0,dim.value))*100):null;
   const known=available&&power?.getable!==false&&typeof power?.value==='boolean';
   return {id:'d_'+d.id,kind:'switch',name:text(d.name)||'Lys',zoneId:d.zone,available,
-    on:known?power.value:level!==null?level>0:null,level,writable:known&&power.setable!==false};
+    on:known?power.value:level!==null?level>0:null,level,writable:known&&power.setable!==false,
+    dim:available&&dim&&dim.setable!==false?(level===null?null:level/100):undefined};
 }
 export function houseCatalog(raw,zones){
   const names=zoneList(zones),sensors=readings(raw,names),byZone=new Map();
@@ -115,7 +116,7 @@ export function demoCatalog(lights){
     if(!catalog.byZone.has(zone.id))catalog.byZone.set(zone.id,{values:[],lights:[]});
     const group=catalog.byZone.get(zone.id);
     if(!group.lights.some(l=>l.id===t.id))group.lights.push({id:t.id,name:t.name,kind:'switch',zoneId:zone.id,
-      on:t.on,level:t.dim!=null?Math.round(t.dim*100):null,available:true,writable:true});
+      on:t.on,dim:t.dim,level:t.dim!=null?Math.round(t.dim*100):null,available:true,writable:true});
   }
   return catalog;
 }
