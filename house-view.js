@@ -1,7 +1,7 @@
 import {icon,roomIcon} from './icons.js';
 import {createScene,prepareTexture,paint,drawMini} from './house-scene.js?v=13';
 import {roomStats,lightsFor,rangeOf,sortedFloors,placeLabels} from './house-labels.js?v=13';
-import {bindGestures,homeCamera,orientation} from './house-gestures.js?v=14';
+import {bindGestures,homeCamera,orientation} from './house-gestures.js?v=15';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fit=(n,min,max)=>Math.max(min,Math.min(n,max));
@@ -148,6 +148,56 @@ function labels(item,space){
   return '<div class="levelMarkers" data-level="'+item.index+'">'+label+item.stats.map((s,i)=>pin(s,item,i,space)).join('')+'</div>';
 }
 
+function floorPager(track,index,count,drawPage,select){
+  const viewport=track.parentElement;
+  let side=0,offset=0,width=0,neighbor=null,slide=null,resize=null;
+  const translate=x=>'translate3d('+x+'px,0,0)';
+  function reset(){
+    slide?.cancel();resize?.cancel();
+    slide=resize=null;
+    neighbor?.remove();neighbor=null;
+    viewport.classList.remove('tracking');
+    track.style.transform='';
+    width=side=offset=0;
+  }
+  function move(dx){
+    if(slide||(!dx&&!width))return;
+    if(!width){
+      width=track.clientWidth;
+      viewport.classList.add('tracking');
+    }
+    const direction=-Math.sign(dx);
+    if(direction!==side){
+      neighbor?.remove();neighbor=null;
+      side=direction;
+      if(side&&index+side>=0&&index+side<count){
+        neighbor=document.createElement('div');
+        neighbor.className='nextFloor';
+        neighbor.inert=true;neighbor.setAttribute('aria-hidden','true');
+        neighbor.style.left=(side*100)+'%';
+        track.append(neighbor);
+        drawPage(neighbor,index+side);
+      }
+    }
+    offset=neighbor?fit(dx,-width,width):fit(dx*.2,-54,54);
+    track.style.transform=translate(offset);
+  }
+  function finish(advance){
+    if(!width||slide)return;
+    const commit=!!neighbor&&advance,destination=index+side;
+    const end=commit?-side*width:0;
+    const done=()=>{reset();if(commit)select(destination)};
+    if(reducedMotion()||Math.abs(end-offset)<1){done();return}
+    const options={duration:commit?175:145,easing:'cubic-bezier(.2,.72,.26,1)',fill:'forwards'};
+    slide=track.animate([{transform:translate(offset)},{transform:translate(end)}],options);
+    if(commit&&neighbor.offsetHeight!==track.offsetHeight){
+      resize=viewport.animate([{height:track.offsetHeight+'px'},{height:neighbor.offsetHeight+'px'}],options);
+    }
+    slide.onfinish=done;
+  }
+  return {move,finish,reset,get settling(){return !!slide}};
+}
+
 function attach(root,block,state,offline,zoneMoods){
   const large=root.classList.contains('enlarged'),floors=block.floors;
   if(!large&&state.mode==='map')state.camera=homeCamera();
@@ -214,14 +264,14 @@ function attach(root,block,state,offline,zoneMoods){
     }
     if(stage.style.height!==height+'px')stage.style.height=height+'px';
     projected=paint(canvas,items,state,width,height,flight);
-    positionPins(width,height);
+    positionPins(width,height,canvas,items,projected);
     if(flight)schedule();
   }
-  function positionPins(width,height){
-    const ctx=canvas.getContext('2d'),space=stacked();
+  function positionPins(width,height,surface,levels,layers){
+    const ctx=surface.getContext('2d'),space=stacked();
     const boxes=[];
-    for(const item of items){
-      const layer=projected.find(p=>p.item===item);
+    for(const item of levels){
+      const layer=layers.find(p=>p.item===item);
       const {group,pins,title}=item;
       group.hidden=!layer;
       if(!layer)continue;
@@ -344,18 +394,44 @@ function attach(root,block,state,offline,zoneMoods){
       }
     }
   }
-  function changeFloor(index,step=0){
+  function changeFloor(index){
     if(index<0||index>=floors.length)return;
     state.floor=index;state.room=-1;state.camera=homeCamera();
     show();
-    if(step&&!reducedMotion()){
-      el('.planStage,.zoneList,.houseEmpty')?.animate([
-        {transform:'translateX('+step*22+'px)',opacity:.55},
-        {transform:'translateX(0)',opacity:1}
-      ],{duration:170,easing:'ease-out'});
+  }
+  function preparePins(page,levels,space){
+    const ctx=page.querySelector('canvas').getContext('2d');
+    ctx.font=(space?'600 12px ':'600 13px ')+getComputedStyle(root).fontFamily;
+    for(const item of levels){
+      item.group=page.querySelector('.levelMarkers[data-level="'+item.index+'"]');
+      item.title=item.group.querySelector('.layerName');
+      item.titleWidth=item.title?.offsetWidth;
+      item.pins=Array.from(item.group.querySelectorAll('.zonePin'));
+      item.widths=item.stats.map(s=>{
+        const name=Math.ceil(ctx.measureText(s.name).width)+(space?26:14);
+        const facts=Math.ceil(ctx.measureText(Number.isFinite(s.temp)?s.degrees:'').width)+(s.lights.total?43:14);
+        return space?fit(name,47,large?155:110):fit(Math.max(name,facts),55,large?170:120);
+      });
     }
   }
-  const stepFloor=step=>changeFloor(state.floor+step,step);
+  // Both pages use the same drawing and label layout. Only the track moves
+  // while dragging, so no canvas needs to be repainted on pointermove.
+  function drawNeighbor(page,index){
+    const item=itemsFor(index);
+    if(state.mode==='list'){page.innerHTML=listing(item);return}
+    page.innerHTML='<div class="planStage"><canvas></canvas>'+labels(item,false)+'</div>';
+    const preview=page.firstElementChild,surface=preview.querySelector('canvas');
+    const width=preview.clientWidth,height=roomHeight(width,item.model);
+    preview.style.height=height+'px';
+    preparePins(preview,[item],false);
+    const layers=paint(surface,[item],{mode:'map',camera:homeCamera()},width,height,null);
+    positionPins(width,height,surface,[item],layers);
+  }
+  const wrapPage=body=>'<div class="floorWindow"><div class="floorTrack">'+body+'</div></div>';
+  function swipeControls(){
+    if(stacked()||floors.length<2)return null;
+    return floorPager(el('.floorTrack'),state.floor,floors.length,drawNeighbor,changeFloor);
+  }
   function show(){
     stopGesture?.();
     observer.disconnect();cancelAnimationFrame(frame);frame=0;
@@ -367,8 +443,8 @@ function attach(root,block,state,offline,zoneMoods){
     items=(space||state.mode==='floors'?sortedFloors(floors):[state.floor]).map(itemsFor);
     const header=bar(block,state,large,offline);
     if(state.mode==='list'){
-      root.innerHTML=header+listing(items[0]);
-      stopGesture=bindGestures(el('.zoneList,.houseEmpty'),state,schedule,large,stepFloor);
+      root.innerHTML=header+wrapPage(listing(items[0]));
+      stopGesture=bindGestures(el('.zoneList,.houseEmpty'),state,schedule,large,swipeControls());
       return;
     }
     if(state.mode==='floors'){
@@ -376,24 +452,13 @@ function attach(root,block,state,offline,zoneMoods){
       observer.observe(root);schedule();return;
     }
     const hint=space?'Dra for å rotere, knip for å zoome. Velg et rom for å åpne etasjekartet.':'Trykk på romnavnet for å slå lyset av eller på. Hold inne for å dimme.';
-    root.innerHTML=header+cameraTools(space,large)+
+    const scene=
       '<div class="planStage" role="group" aria-label="'+hint+'"'+(space||large?' tabindex="0"':'')+'>'+
       '<canvas aria-hidden="true"></canvas>'+items.map(t=>labels(t,space)).join('')+'</div>';
+    root.innerHTML=header+cameraTools(space,large)+(space?scene:wrapPage(scene));
     stage=el('.planStage');canvas=el('canvas');
-    const ctx=canvas.getContext('2d');
-    ctx.font=(space?'600 12px ':'600 13px ')+getComputedStyle(root).fontFamily;
-    for(const item of items){
-      item.group=el('.levelMarkers[data-level="'+item.index+'"]');
-      item.title=item.group.querySelector('.layerName');
-      item.titleWidth=item.title?.offsetWidth;
-      item.pins=Array.from(item.group.querySelectorAll('.zonePin'));
-      item.widths=item.stats.map(s=>{
-        const name=Math.ceil(ctx.measureText(s.name).width)+(space?26:14);
-        const facts=Math.ceil(ctx.measureText(Number.isFinite(s.temp)?s.degrees:'').width)+(s.lights.total?43:14);
-        return space?fit(name,47,large?155:110):fit(Math.max(name,facts),55,large?170:120);
-      });
-    }
-    stopGesture=bindGestures(stage,state,schedule,large,stepFloor);
+    preparePins(stage,items,space);
+    stopGesture=bindGestures(stage,state,schedule,large,swipeControls());
     observer.observe(stage);
     draw(performance.now());
   }

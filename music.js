@@ -1,5 +1,5 @@
 import {icon} from './icons.js';
-import {check,cover,musicLayout,shortcut,speakerIds} from './homey.js?v=11';
+import {check,cover,musicLayout,shortcut,speakerIds} from './homey.js?v=15';
 
 const safe=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const paths={
@@ -21,12 +21,27 @@ const glyph=(name,n=22)=>'<svg aria-hidden="true" width="'+n+'" height="'+n+'" v
 const examples=[['f_calm','Rolig morgen'],['a_jazz','Jazz på kjøkkenet'],['f_evening','Kveldsro'],['f_more','Volum opp'],['a_less','Volum ned'],['f_skip','Neste spor'],['f_toggle','Spill av / pause'],['f_previous','Forrige spor']];
 export const demoCatalog={
   items:examples.map(([id,name])=>({id,name,kind:id.startsWith('a_')?'advancedflow':'flow'})),
-  speakers:['Kjøkken','Stue','Spisestue','Terrasse'].map((name,n)=>({id:n?'demo'+n:'demo',name,available:true,sonos:true}))
+  speakers:['Kjøkken','Stue','Spisestue','Terrasse'].map((name,n)=>({id:n?'demo'+n:'demo',name,available:true,sonos:true,volume:[35,21,18,12][n],canAdjust:true}))
 };
+export function demoSpeakers(b){
+  const selected=speakerIds(b.music);
+  return demoCatalog.speakers.map(s=>({...s,volume:b.demoLevels?.[s.id]??(selected.includes(s.id)?b.media?.volume:null)??s.volume}));
+}
+export function setDemoLevel(b,value,id){
+  const levels=demoSpeakers(b);
+  const selected=speakerIds(b.music);
+  for(const s of levels)if(id?s.id===id:selected.includes(s.id))s.volume=value;
+  b.demoLevels=Object.fromEntries(levels.map(s=>[s.id,s.volume]));
+  withDemoMusic(b);
+}
 export function withDemoMusic(b){
   if(b.music===undefined)b.music={name:'Musikk',speaker:'demo',lists:demoCatalog.items.slice(0,3).map(({id,name})=>({id,name})),controls:{down:'a_less',up:'f_more'}};
   if(b.music?.speaker&&!b.media)b.media=demoMedia();
   if(b.media){
+    if(b.demoLevels){
+      const ids=speakerIds(b.music);
+      if(ids.length)b.media.volume=Math.round(ids.reduce((sum,id)=>sum+b.demoLevels[id],0)/ids.length);
+    }
     b.media.sonos=true;
     b.media.name=demoCatalog.speakers.find(s=>s.id===b.music?.speaker)?.name||'Kjøkken';
   }
@@ -50,7 +65,7 @@ export function demoCommand(b,key,id){
   if(key==='sonos')b.media=demoMedia(id%tracks.length,true,s.volume);
   else if(key==='list')b.media=demoMedia(b.music.lists.findIndex(x=>x.id===id)%tracks.length,true,s.volume);
   else if(key==='toggle')s.playing=!s.playing;
-  else if(key==='up'||key==='down')s.volume=Math.max(0,Math.min(100,s.volume+(key==='up'?5:-5)));
+  else if(key==='up'||key==='down')return setDemoLevel(b,Math.max(0,Math.min(100,s.volume+(key==='up'?5:-5))));
   else b.media=demoMedia((s.index+(key==='prev'?2:1))%3,true,s.volume);
   withDemoMusic(b);
 }
@@ -74,6 +89,10 @@ export function player(b,headings,offline,last){
     (selected?'Sist valgt her':missing?'Ingen kontakt':s?.playing===false?'Pauset':s?.playing?'Spiller nå':s?'Ingen låtinfo':'Homey Flows');
   const hasLists=m.lists.length>0||hasSonos(b);
   const partial=s?.targets?.some(t=>!t.available);
+  const count=activeIds(b).length;
+  const output=count?s?.name||'Høyttaler':'Bare Flows';
+  const selectedNames=s?.targets?.map(t=>t.name).join(', ')||speakerLabel(b);
+  const speakerTitle=safe('Høyttalere · '+selectedNames+(partial?' · Frakoblet høyttaler':''));
   const control=(key)=>{
     const ready=m.controls[key]||s?.can?.[key];
     const browse=key==='toggle'&&!ready&&hasLists;
@@ -88,12 +107,12 @@ export function player(b,headings,offline,last){
     '<div class="track"><div><strong title="'+safe(title)+'">'+safe(title)+'</strong><small>'+safe(detail)+'</small></div>'+
     '<div class="transport">'+control('prev')+control('toggle')+control('next')+'</div></div></div>'+
     '<div class="audioBar"><div class="musicMenus">'+
-    '<button type="button" class="listOpen" data-do="playlists" aria-haspopup="dialog" '+(!hasLists?'disabled':'')+'>'+glyph('lists',20)+'<span>Spillelister</span>'+icon('down',15)+'</button>'+
-    '<button type="button" class="speakerOpen" data-do="speakers" aria-haspopup="dialog">'+icon('speaker',19)+'<span>Høyttalere</span>'+icon('down',15)+'</button></div>'+
-    '<div class="audioStatus"><span class="speakerLabel'+(partial?' partial':'')+'">'+icon(partial?'wifi':'signal',16)+'<span>'+safe(speakerLabel(b))+'</span></span>'+
+    '<button type="button" class="listOpen" data-do="playlists" aria-label="Spillelister" title="Spillelister" aria-haspopup="dialog" '+(!hasLists?'disabled':'')+'>'+glyph('lists',18)+'<span>Spillelister</span>'+icon('down',13)+'</button>'+
+    '<button type="button" class="speakerOpen'+(partial?' partial':'')+'" data-do="speakers" aria-haspopup="dialog" aria-label="'+speakerTitle+'" title="'+speakerTitle+'">'+
+    icon(partial?'wifi':'speaker',17)+'<span class="speakerLabel"><span>'+safe(output)+'</span>'+(count>1?'<b> +'+(count-1)+'</b>':'')+'</span>'+icon('down',13)+'</button></div>'+
     '<div class="volume">'+control('down')+(Number.isFinite(s?.volume)?
       '<button class="volumeOpen" type="button" data-do="volume" aria-haspopup="dialog" aria-label="Juster volum, '+s.volume+' prosent" '+
-      (offline||s.can?.volume===false?'disabled':'')+'>'+s.volume+' %</button>':'<span class="volSep"></span>')+control('up')+'</div></div></div></div></section>';
+      (offline||s.can?.volume===false?'disabled':'')+'>'+s.volume+' %</button>':'<span class="volSep"></span>')+control('up')+'</div></div></div></section>';
 }
 export function volumeSheet(b){
   const targets=b.media.targets||activeIds(b).map(id=>demoCatalog.speakers.find(s=>s.id===id));
@@ -184,6 +203,7 @@ export function speakerSheet(m,options,main,owner,local){
     return '<li class="speakerEntry'+(primary?' isMain':'')+'"><div class="speakerLine">'+
       '<span class="speakerGlyph">'+icon('speaker',21)+'</span>'+
       '<span class="speakerName" id="speakerName'+index+'">'+safe(s.name)+'<small>'+safe(status)+'</small></span>'+
+      '<div class="levelAnchor"><button type="button" class="speakerVolume" data-output="'+safe(s.id)+'" aria-expanded="false" aria-label="Volum for '+safe(s.name)+'" disabled>—</button></div>'+
       '<button class="joinSpeaker" type="button" data-do="joinSpeaker" data-id="'+safe(s.id)+'" aria-describedby="speakerName'+index+'" '+
       (enabled?'':'disabled')+'>Legg til i gruppe</button></div><div class="joinPrompt"></div></li>';
   }).join('');

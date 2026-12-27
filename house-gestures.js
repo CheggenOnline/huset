@@ -17,7 +17,7 @@ function consumeRelease(){
 
 // Pointer coordinates and pan offsets are in CSS pixels. Pinching keeps
 // the same part of the home between the user's fingers, including after a pan.
-export function bindGestures(stage,state,render,large,stepFloor){
+export function bindGestures(stage,state,render,large,pager){
   const camera=state.camera;
   const pointers=new Map();
   const stack=state.mode==='3d';
@@ -25,7 +25,7 @@ export function bindGestures(stage,state,render,large,stepFloor){
   let base=null,moved=false,swipe=null,hold;
   const cancelHold=()=>{clearTimeout(hold);hold=null};
   const openDimmer=btn=>btn.dispatchEvent(new CustomEvent('roomdim',{bubbles:true}));
-  const blocked=()=>!!state.flight||document.body.matches('.busy,.pulling');
+  const blocked=()=>!!state.flight||pager?.settling||document.body.matches('.busy,.pulling');
   function controls(){
     const box=stage.closest('.houseView');
     box.classList.toggle('zoomed',camera.zoom>1);
@@ -72,7 +72,7 @@ export function bindGestures(stage,state,render,large,stepFloor){
     cancelHold();
     if(!pointers.size){
       moved=false;
-      swipe=!stack&&camera.zoom===1&&e.isPrimary?{x:e.clientX,y:e.clientY}:null;
+      swipe=pager&&camera.zoom===1&&e.isPrimary?{x:e.clientX,y:e.clientY}:null;
       if(e.isPrimary&&button?.dataset.do==='roomPower'){
         hold=setTimeout(()=>{
           if(!stage.isConnected||document.hidden||blocked()||moved)return;
@@ -80,19 +80,26 @@ export function bindGestures(stage,state,render,large,stepFloor){
           consumeRelease();openDimmer(button);
         },480);
       }
-    }else{moved=true;swipe=null}
+    }else{moved=true;swipe=null;pager?.reset()}
     pointers.set(e.pointerId,coords(e));
     if(e.isTrusted)(button||stage).setPointerCapture(e.pointerId);
     rebase();
   };
   stage.onpointermove=e=>{
     if(!pointers.has(e.pointerId)||blocked())return;
+    // Measure against the original screen coordinate, not the moving map.
+    if(swipe){
+      const dx=e.clientX-swipe.x,dy=e.clientY-swipe.y;
+      pointers.set(e.pointerId,{x:base.point.x+dx,y:base.point.y+dy});
+      if(Math.abs(dx)>=4||Math.abs(dy)>=9){moved=true;cancelHold()}
+      if(moved)pager.move(dx);
+      return;
+    }
     pointers.set(e.pointerId,coords(e));
     const p=gesture(),dx=p.x-base.point.x,dy=p.y-base.point.y;
     if(p.d){if(canZoom)zoom(base.camera.zoom*p.d/base.point.d,base.point,p,base.camera);return}
     if(!moved&&Math.hypot(dx,dy)<(stack?5:9))return;
     moved=true;cancelHold();
-    if(swipe&&Math.abs(dy)>Math.abs(dx))swipe=null;
     if(!canZoom)return;
     if(camera.zoom>1){
       camera.x=base.camera.x+dx;camera.y=base.camera.y+dy;
@@ -107,14 +114,19 @@ export function bindGestures(stage,state,render,large,stepFloor){
     cancelHold();rebase();
     const start=swipe;
     swipe=null;
-    if(e.type!=='pointerup'||blocked()){moved=true;return}
-    if(!start||pointers.size||camera.zoom!==1)return;
+    if(e.type!=='pointerup'||blocked()||pointers.size||camera.zoom!==1){
+      if(start)pager.finish(false);
+      if(e.type!=='pointerup'||blocked())moved=true;
+      return;
+    }
+    if(!start)return;
     const dx=e.clientX-start.x,dy=e.clientY-start.y;
     if(Math.hypot(dx,dy)>=9)moved=true;
-    if(Math.abs(dx)>=clamp(stage.clientWidth*.15,42,78)&&Math.abs(dx)>Math.abs(dy)*1.5){
-      e.preventDefault();
-      stepFloor(dx<0?1:-1);
-    }
+    if(!moved)return;
+    e.preventDefault();consumeRelease();
+    pager.move(dx);
+    const farEnough=Math.abs(dx)>=clamp(stage.clientWidth*.13,36,70);
+    pager.finish(farEnough&&(state.mode==='map'||Math.abs(dx)>Math.abs(dy)));
   };
   stage.addEventListener('contextmenu',e=>{
     if(e.target.closest('[data-do="roomPower"]'))e.preventDefault();
@@ -148,5 +160,5 @@ export function bindGestures(stage,state,render,large,stepFloor){
     if(tilt)tilt.oninput=()=>{state.tilt=Number(tilt.value)*Math.PI/180;render()};
     controls();
   }
-  return cancelHold;
+  return ()=>{cancelHold();pager?.reset()};
 }

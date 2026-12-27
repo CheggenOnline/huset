@@ -50,7 +50,7 @@ Enhetsseksjoner har **Vis sonefilter** under **Rediger oppsett → Rediger**. Sl
 4. Velg **Kjeller** i etasjelisten for å legge til en kjeller. På en tom etasje endres navnet til **Kjeller**. Har etasjen allerede en tegning, får kjelleren en egen plass. Last opp kjellertegningen og marker rommene. Bruk **Legg til etasje** for flere etasjer. Nummereringen starter på **1. etasje** selv om du legger til kjelleren først. Avslutt med **Lagre husoversikt**. Å bytte tegning beholder markørenes relative plassering. Sjekk dem før lagring.
 5. Bytt visning øverst på flisen. Knappen oppe til høyre forstørrer oversikten.
 
-I **Kart** og **Rom** kan du sveipe mot venstre for neste etasje og mot høyre for forrige. Rekkefølgen følger etasjevelgeren øverst til venstre. På et innzoomet kart flytter du tegningen ved å dra. Trykk på zoomtallet for å gå tilbake til 1×.
+I **Kart** og **Rom** kan du sveipe mot venstre for neste etasje og mot høyre for forrige. Etasjen følger fingeren mens du drar. Rekkefølgen følger etasjevelgeren øverst til venstre. Ved 1× tar kartet bare imot sideveis sveip. Begynn utenfor kartet for å rulle på dashboardet eller trekke ned for å oppdatere. På et innzoomet kart flytter du tegningen ved å dra. Trykk på zoomtallet for å gå tilbake til 1×.
 
 - **Kart** viser romnavn, temperatur når den finnes og antall tente lys i rommet. Trykk på romnavnet for å slå lyset av eller på. Hold inne for å få opp lysstyrken, eller bruk Skift + Enter på tastaturet. Dra glidebryteren og slipp for å sette samme nivå på de dimbare lysene.
 - **Etasjer** viser alle planene med miniatyrbilder. Velg temperatur, luftfuktighet eller lys øverst til venstre. Trykk på en etasje for å åpne kartet.
@@ -99,7 +99,7 @@ Administrator trenger **Vis Moods** for å hente listen. Hver telefon som skal a
 
 ## Velg høyttalere
 
-Trykk **Høyttalere** ved siden av **Spillelister** i minispilleren. Velg **Hovedhøyttaler** øverst. Valget lagres med en gang og bestemmer hvilken høyttaler som viser låtinfo og omslag. Å bytte hovedhøyttaler flytter ingen rom i Sonos. Hvis spilleren er skjult, kan administrator velge **Rediger** på en musikkseksjon under **Rediger oppsett** og velge den første høyttaleren der.
+Trykk på høyttalernavnet ved siden av **Spillelister** i minispilleren. «Kjøkken +2» betyr at Kjøkken og to andre høyttalere er valgt. På de smaleste skjermene vises spillelistene med et listeikon. Velg **Hovedhøyttaler** øverst. Valget lagres med en gang og bestemmer hvilken høyttaler som viser låtinfo og omslag. Å bytte hovedhøyttaler flytter ingen rom i Sonos. Hvis spilleren er skjult, kan administrator velge **Rediger** på en musikkseksjon under **Rediger oppsett** og velge den første høyttaleren der.
 
 Administratorens valg er felles. Et medlem kan velge andre høyttalere på egen telefon og trykke **Bruk felles valg igjen** for å følge administratorens valg. Når telefonen husker tilkoblingen, husker den også medlemmets valg.
 
@@ -107,7 +107,13 @@ En egen Flow som er koblet til en knapp eller spilleliste, kjøres én gang og s
 
 ## Volum
 
-Trykk på prosenttallet mellom volumknappene. Rommene som er valgt i Huset, vises over skyveknappen. Dra til ønsket volum og slipp. Huset venter et halvt sekund og sender bare den siste verdien. Det kommer ingen melding ved vellykket justering. Pluss og minus bruker fortsatt de valgte Flowene.
+**Én høyttaler i listen**
+
+Trykk på prosenttallet ved siden av høyttalernavnet for å vise en loddrett volumkontroll på raden. Dra opp eller ned og slipp. Kontrollens bevegelse er dempet, og et trykk på sporet alene endrer ingenting. Huset sender volumet til den ene høyttaleren når du slipper. Du kan også bruke piltastene. Trykk utenfor for å skjule kontrollen. En strek betyr at volumet er ukjent. Et nedtonet tall viser et volum som Homey bare lar deg lese.
+
+**Valgt høyttaler eller gruppe**
+
+Trykk på prosenttallet mellom volumknappene på musikkflisen. Rommene som er valgt i Huset, vises over skyveknappen. Dra til ønsket volum og slipp. Huset venter et halvt sekund og sender bare den siste verdien. Det kommer ingen melding ved vellykket justering. Pluss og minus bruker fortsatt de valgte Flowene.
 
 For én høyttaler bruker Huset enhetens volumstyring i Homey. For en Sonos-gruppe viser Huset gjennomsnittet når alle de valgte høyttalerne rapporterer volum. Huset bruker **Sett gruppevolum** når det finner et støttet kort med kjent skala. Det styrer den faktiske Sonos-gruppen til hovedhøyttaleren. Hvis kortet mangler eller skalaen er ukjent, setter Huset samme prosent på hver valgte høyttaler. Pass på at valgene i Huset stemmer med rommene i Sonos hvis du har endret gruppen i en annen app.
 

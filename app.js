@@ -1,13 +1,14 @@
 import {icon as i, roomIcon} from './icons.js';
 import {demoCatalog,houseCatalog,liveHouse} from './house-model.js?v=14';
 import {mountEditor as mountHouse} from './house-editor.js?v=12';
-import * as house from './house-view.js?v=14';
+import * as house from './house-view.js?v=15';
 import * as sections from './sections.js?v=14';
 import {mountZoneMoods} from './zone-moods.js?v=14';
-import * as homey from './homey.js?v=14';
-import * as music from './music.js?v=11';
+import * as homey from './homey.js?v=15';
+import * as music from './music.js?v=15';
+import {mountSpeakerLevels} from './speaker-levels.js?v=15';
 import {updateWeather,weatherDetails} from './weather.js?v=14';
-import {lamp,shortcut,check,symbolNames,deviceIcons,scenes} from './homey.js?v=14';
+import {lamp,shortcut,check,symbolNames,deviceIcons,scenes} from './homey.js?v=15';
 import {installed,memorable,recall,remember,forget,getDemo,storeDemo,demo,runDemo} from './phone.js?v=11';
 
 const $=s=>document.querySelector(s);
@@ -73,6 +74,7 @@ function close(){
   }
   const wasLarge=screen==='houseFull'||screen==='houseRoom';
   if(screen==='volume'&&volumeEdits.get(activeId)?.pointer!=null)cancelVolume(activeId);
+  speakerDraft?.levels.destroy();
   library=null;speakerDraft=null;houseDraft=null;zoneDraft=null;
   if($('#toast')?.parentElement===dialog)document.body.append($('#toast'));
   dialog.close();dialog.innerHTML='';screen='';target='';pending=null;order=null;picker=null;editBack='';confirmAction=null;musicDraft=null;
@@ -80,6 +82,7 @@ function close(){
   if(wasLarge)house.mountViews(board.blocks,!!issue,board.zoneMoods);
 }
 function sheet(key,title,body,back='',id=''){
+  speakerDraft?.levels.destroy();
   library=null;speakerDraft=null;houseDraft=null;zoneDraft=null;
   if($('#toast')?.parentElement===dialog)document.body.append($('#toast'));
   $('#toast').classList.remove('show');
@@ -213,8 +216,9 @@ async function refresh(force=false){
   if(!profile||(!force&&(busy||reading||document.hidden)))return;
   const requestId=++seq;reading=true;
   try{
-    const incoming=await homey.read(profile);
-    if(requestId!==seq)return;
+    let speakerUpdates;
+    const incoming=await homey.read(profile,speakerDraft?list=>{speakerUpdates=list}:null);
+    if(requestId!==seq||!force&&document.querySelector('.floorWindow.tracking'))return;
     const changed=board.rev!==incoming.rev;
     const update=issue||JSON.stringify(incoming)!==JSON.stringify(board);
     if(changed&&screen==='playlists'){close();toast('Spillelistene er oppdatert. Åpne dem på nytt.')}
@@ -224,6 +228,7 @@ async function refresh(force=false){
       for(const id of roomFilters.keys())if(!blockFor(id,incoming))roomFilters.delete(id);
     }
     board=incoming;issue='';
+    speakerDraft?.levels.sync(speakerUpdates,false);
     if(update)render();
     else music.paintCovers(profile,board.blocks);
     if(screen==='detail'&&update&&!dialog.querySelector('input:focus')){
@@ -232,7 +237,7 @@ async function refresh(force=false){
     }
     if(changed&&!force&&!dialog.open)toast('Kontrollpanelet er oppdatert');
   }catch(e){
-    if(requestId===seq){issue=e.message;render();if(screen==='detail')close()}
+    if(requestId===seq){issue=e.message;speakerDraft?.levels.sync(null,true);render();if(screen==='detail')close()}
   }finally{if(requestId===seq)reading=false}
 }
 async function saveBoard(next,rev=formRev){
@@ -715,13 +720,33 @@ function discoverSonos(speaker,query){
 function showSpeakers(options){
   const [main='']=homey.speakerIds(blockFor().music,profile,activeId);
   sheet('speakers','Høyttalere',music.speakerSheet(blockFor().music,options,main,isOwner(),!!profile?.outputs?.[activeId]));
-  speakerDraft={options,main};
+  speakerDraft={options,main,levels:mountSpeakerLevels($('#speakerForm'),options,changeSpeakerVolume)};
+  if(issue)speakerDraft.levels.sync(null,true);
+}
+function changeSpeakerVolume(speaker,value,from){
+  return perform(async()=>{
+    const {options}=speakerContext();
+    check(!issue&&options.includes(speaker)&&speaker.canAdjust,'Volumstyring er ikke tilgjengelig.');
+    check(speaker.volume===from,'Volumet har endret seg. Juster fra det nye nivået.');
+    const groupPending=[...volumeEdits.keys()].some(id=>blockFor(id)?.music&&music.activeIds(blockFor(id)).includes(speaker.id));
+    check(!groupPending,'Vent til gruppevolumet er oppdatert og prøv igjen.');
+    const connection=profile;
+    if(connection){
+      try{await homey.setSpeakerVolume(connection,player(),speaker.id,value,from)}
+      catch(e){await refresh(true);throw e}
+      refreshPlayer(connection);
+    }else{
+      music.setDemoLevel(blockFor(),value,speaker.id);
+      storeDemo(board);render();
+    }
+    speaker.volume=value;
+  });
 }
 async function chooseSpeakers(){
   check(blockFor().music,'Velg innhold for spilleren i Rediger oppsett først.');
   const rev=board.rev;
   sheet('speakerLoading','Høyttalere','<p class="waiting">Henter høyttalere …</p>');
-  const options=profile?await homey.speakerCatalog(profile):music.demoCatalog.speakers;
+  const options=profile?await homey.speakerCatalog(profile):music.demoSpeakers(blockFor());
   check(rev===board.rev,'Oppsettet er endret. Åpne Høyttalere på nytt.');
   showSpeakers(options);
 }
@@ -918,7 +943,8 @@ async function commitVolume(edit){
     if(connection&&!await homey.setVolume(connection,player(edit.id),value,current))return;
     if(!volumeMatches(edit))return;
     seq++;reading=false;
-    blockFor(edit.id).media.volume=value;
+    if(connection)blockFor(edit.id).media.volume=value;
+    else music.setDemoLevel(blockFor(edit.id),value);
     if(connection)refreshPlayer(connection);
     else storeDemo(board);
   }catch(e){
@@ -1234,7 +1260,7 @@ function enablePullRefresh(){
   document.addEventListener('touchstart',e=>{
     cancel();
     if(e.touches.length!==1||busy||updating||dialog.open||window.scrollY>0||window.visualViewport?.scale>1||
-      e.target.closest('input,select,textarea,dialog,.houseView[data-view="3d"] .planStage,[contenteditable]'))return;
+      e.target.closest('input,select,textarea,dialog,.planStage,[contenteditable]'))return;
     const t=e.touches[0];
     drag={x:t.clientX,y:t.clientY,pulling:false,ready:false};
   },{passive:true});
@@ -1291,7 +1317,7 @@ async function start(){
   document.addEventListener('visibilitychange',()=>{if(!document.hidden){renderHeader();refresh()}});
   window.addEventListener('pageshow',e=>{if(e.persisted)refresh()});
   window.addEventListener('online',()=>refresh());
-  window.addEventListener('offline',()=>{if(profile){seq++;reading=false;issue='Ingen nettforbindelse. Styring er satt på pause.';render();if(screen==='detail')close()}});
+  window.addEventListener('offline',()=>{if(profile){seq++;reading=false;issue='Ingen nettforbindelse. Styring er satt på pause.';speakerDraft?.levels.sync(null,true);render();if(screen==='detail')close()}});
   setInterval(()=>refresh(),8000);
   setInterval(()=>{if(!document.hidden)renderHeader()},60000);
 }

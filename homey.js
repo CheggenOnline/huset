@@ -389,8 +389,9 @@ function mergeLive(board,raw,c){
     })};
   })};
 }
-export async function read(c){
+export async function read(c,onSpeakers){
   const [board,raw]=await Promise.all([readLayout(c),request(c,'devices/device')]);
+  if(onSpeakers)onSpeakers(speakers(raw));
   return mergeLive(board,raw,c);
 }
 export const getWeather=(c,hourly=true)=>request(c,hourly?'weather/forecast/hourly':'weather/weather');
@@ -500,10 +501,16 @@ export async function prepareSpeakers(c,rev,ids){
     await plan.apply((path,body)=>request(c,path,'POST',body,false,true),answers);
   }};
 }
+function speakerLevel(d){
+  const cap=d.capabilitiesObj?.volume_set;
+  const level=cap?.getable!==false&&d.available!==false&&d.ready!==false?cap?.value:null;
+  const volume=Number.isFinite(level)&&level>=0&&level<=1?Math.round(level*100):null;
+  return {volume,canAdjust:volume!==null&&cap.setable!==false};
+}
 function speakers(raw,zones){
   return itemList(raw).filter(audioDevice).map(d=>({
     id:d.id,name:String(d.name||'Høyttaler').slice(0,60),room:String(zones?.[d.zone]?.name||d.zoneName||'').slice(0,36),
-    available:d.available!==false&&d.ready!==false,sonos:isSonos(d),
+    available:d.available!==false&&d.ready!==false,sonos:isSonos(d),...speakerLevel(d),
   })).sort((a,b)=>a.name.localeCompare(b.name,'nb'));
 }
 function albumImage(d){
@@ -522,7 +529,7 @@ export function nowPlaying(raw,id){
   const caps=d.capabilitiesObj||{};
   const field=k=>typeof caps[k]?.value==='string'?caps[k].value.trim().slice(0,180):'';
   const playing=caps.speaker_playing?.value;
-  const volume=caps.volume_set?.value;
+  const {volume}=speakerLevel(d);
   const can={volume:!!caps.volume_set&&caps.volume_set.setable!==false};
   for(const [key,cap] of Object.entries(transport)){
     can[key]=!!(caps[cap]||d.capabilities?.includes?.(cap))&&caps[cap]?.setable!==false&&
@@ -531,7 +538,7 @@ export function nowPlaying(raw,id){
   return {available:true,sonos:isSonos(d),name:String(d.name||'Høyttaler').slice(0,60),track:field('speaker_track'),
     artist:field('speaker_artist'),album:field('speaker_album'),image:albumImage(d),
     playing:typeof playing==='boolean'?playing:null,
-    volume:Number.isFinite(volume)&&volume>=0&&volume<=1?Math.round(volume*100):null,can};
+    volume,can};
 }
 function playback(raw,m,c,blockId){
   const ids=speakerIds(m,c,blockId);
@@ -594,6 +601,18 @@ export async function playSonos(c,board,entry){
   const media=await checkOutputs(c,board,m);
   check(media.direct,'Velg Sonos-høyttalere for å spille en Sonos-liste.');
   return playSelection((path,body)=>request(c,path,'POST',body),media.id,entry);
+}
+// A row in the speaker menu always targets one physical output, including
+// a follower or an ungrouped room. Do not use the Sonos group volume card.
+export async function setSpeakerVolume(c,board,id,percent,previous){
+  check(typeof id==='string'&&validId.test(id)&&Number.isInteger(percent)&&percent>=0&&percent<=100,'Ugyldig høyttaler eller volum.');
+  const [,raw]=await Promise.all([currentMusic(c,board),request(c,'devices/device')]);
+  const device=itemList(raw).find(d=>d.id===id&&audioDevice(d));
+  check(device&&speakerLevel(device).canAdjust,'Volumet kan ikke justeres på denne høyttaleren nå.');
+  const current=speakerLevel(device).volume;
+  if(current===percent)return;
+  check(current===previous,'Volumet er endret på en annen enhet. Sjekk nivået og prøv igjen.');
+  await request(c,'devices/device/'+id+'/capability/volume_set','PUT',{value:percent/100});
 }
 // A transport command only goes to the coordinator. Absolute volume either
 // uses the coordinator's group card once, or addresses every selected output.
