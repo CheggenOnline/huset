@@ -1,4 +1,5 @@
-import {decodePlan} from './house-model.js?v=13';
+import {decodePlan} from './house-model.js?v=19';
+import {areaGrid,fillArea} from './room-areas.js?v=19';
 
 
 // Trace the long runs of ink on each axis. Short strokes, furniture and
@@ -63,13 +64,18 @@ function surface(w,h){
 // while an opening can connect the two halves of an L-shaped space. Work on a
 // small grid, independent of screen size and the device's pixel ratio.
 function partition(w,h,mask,rooms){
-  const scale=Math.min(1,244/Math.max(w,h));
-  const cols=Math.ceil(w*scale),rows=Math.ceil(h*scale);
+  const {cols,rows}=areaGrid({w,h});
   const zone=new Int16Array(cols*rows).fill(-1),queue=new Uint32Array(zone.length);
   const cell=(x,y)=>clamp(Math.floor(x*cols/w),0,cols-1)+cols*clamp(Math.floor(y*rows/h),0,rows-1);
   for(let i=0;i<mask.length;i++)if(mask[i])zone[cell(i%w,Math.floor(i/w))]=-2;
+  // Explicit boundaries take precedence over detected walls and furniture.
+  // Only unassigned cells can be reached by the automatic flood fill.
+  rooms.forEach(({area},i)=>{
+    if(area)fillArea(area,cols,rows,k=>{zone[k]=i});
+  });
   let tail=0;
-  rooms.forEach(({x,y},id)=>{
+  rooms.forEach(({x,y,area},id)=>{
+    if(area)return;
     const p=cell(x*w,y*h);
     for(let r=0;r<=9;r++){
       for(let v=-r;v<=r;v++)for(let u=-r;u<=r;u++){
@@ -105,6 +111,10 @@ export function createScene(floor){
   for(const room of rooms){
     left=Math.min(left,room.x*w);top=Math.min(top,room.y*h);
     right=Math.max(right,room.x*w);bottom=Math.max(bottom,room.y*h);
+    for(const [x,y] of room.area||[]){
+      left=Math.min(left,x*w);top=Math.min(top,y*h);
+      right=Math.max(right,x*w);bottom=Math.max(bottom,y*h);
+    }
   }
   if(right-left<w*.18||bottom-top<h*.18){left=0;top=0;right=w;bottom=h}
   const bounds={left,top,right,bottom,width:right-left,height:bottom-top};

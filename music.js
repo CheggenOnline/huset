@@ -1,5 +1,6 @@
 import {icon} from './icons.js';
-import {check,cover,musicLayout,shortcut,speakerIds} from './homey.js?v=15';
+import {check,cover,musicLayout,shortcut,speakerIds} from './homey.js?v=19';
+import {averageVolume,volumePlan} from './volume.js?v=19';
 
 const safe=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const paths={
@@ -12,9 +13,7 @@ const paths={
   pause:'<g stroke="none" fill="currentColor"><rect x="5" y="4" width="5" height="16" rx="1.3"/><rect x="14" y="4" width="5" height="16" rx="1.3"/></g>',
   toggle:'<path d="M3 5v14l9-7Z" fill="currentColor"/><path d="M16 5v14m5-14v14" stroke-width="2.5"/>',
   down:'<path d="M3 9h4l5-4v14l-5-4H3zM16 12h6"/>',
-  up:'<path d="M3 9h4l5-4v14l-5-4H3zM16 12h6m-3-3v6"/>',
-  quiet:'<path d="M6 9h4l5-4v14l-5-4H6Z"/>',
-  loud:'<path d="M2 9h4l5-4v14l-5-4H2ZM15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>'
+  up:'<path d="M3 9h4l5-4v14l-5-4H3zM16 12h6m-3-3v6"/>'
 };
 const glyph=(name,n=22)=>'<svg aria-hidden="true" width="'+n+'" height="'+n+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">'+paths[name]+'</svg>';
 
@@ -24,24 +23,24 @@ export const demoCatalog={
   speakers:['Kjøkken','Stue','Spisestue','Terrasse'].map((name,n)=>({id:n?'demo'+n:'demo',name,available:true,sonos:true,volume:[35,21,18,12][n],canAdjust:true}))
 };
 export function demoSpeakers(b){
-  const selected=speakerIds(b.music);
-  return demoCatalog.speakers.map(s=>({...s,volume:b.demoLevels?.[s.id]??(selected.includes(s.id)?b.media?.volume:null)??s.volume}));
+  return demoCatalog.speakers.map(s=>({...s,volume:b.demoLevels?.[s.id]??(b.music.speaker===s.id?b.media?.volume:null)??s.volume}));
 }
-export function setDemoLevel(b,value,id){
+export async function setDemoLevel(b,value,id){
   const levels=demoSpeakers(b);
   const selected=speakerIds(b.music);
-  for(const s of levels)if(id?s.id===id:selected.includes(s.id))s.volume=value;
-  b.demoLevels=Object.fromEntries(levels.map(s=>[s.id,s.volume]));
+  const plan=await volumePlan('demo',levels.filter(s=>id?s.id===id:selected.includes(s.id)),value);
+  b.demoLevels=Object.fromEntries(levels.map(s=>[s.id,plan.levels.get(s.id)??s.volume]));
+  plan.confirm();
   withDemoMusic(b);
 }
 export function withDemoMusic(b){
   if(b.music===undefined)b.music={name:'Musikk',speaker:'demo',lists:demoCatalog.items.slice(0,3).map(({id,name})=>({id,name})),controls:{down:'a_less',up:'f_more'}};
   if(b.music?.speaker&&!b.media)b.media=demoMedia();
   if(b.media){
-    if(b.demoLevels){
-      const ids=speakerIds(b.music);
-      if(ids.length)b.media.volume=Math.round(ids.reduce((sum,id)=>sum+b.demoLevels[id],0)/ids.length);
-    }
+    const ids=speakerIds(b.music);
+    b.demoLevels=Object.fromEntries(demoSpeakers(b).map(s=>[s.id,s.volume]));
+    if(ids.length)b.media.volume=averageVolume(ids.map(id=>b.demoLevels[id]));
+    if(ids.length>1)b.media.can.up=b.media.can.down=true;
     b.media.sonos=true;
     b.media.name=demoCatalog.speakers.find(s=>s.id===b.music?.speaker)?.name||'Kjøkken';
   }
@@ -111,18 +110,8 @@ export function player(b,headings,offline,last){
     '<button type="button" class="speakerOpen'+(partial?' partial':'')+'" data-do="speakers" aria-haspopup="dialog" aria-label="'+speakerTitle+'" title="'+speakerTitle+'">'+
     icon(partial?'wifi':'speaker',17)+'<span class="speakerLabel"><span>'+safe(output)+'</span>'+(count>1?'<b> +'+(count-1)+'</b>':'')+'</span>'+icon('down',13)+'</button></div>'+
     '<div class="volume">'+control('down')+(Number.isFinite(s?.volume)?
-      '<button class="volumeOpen" type="button" data-do="volume" aria-haspopup="dialog" aria-label="Juster volum, '+s.volume+' prosent" '+
+      '<button class="volumeOpen" type="button" data-do="volume" aria-expanded="false" aria-label="Juster volum, '+s.volume+' prosent" '+
       (offline||s.can?.volume===false?'disabled':'')+'>'+s.volume+' %</button>':'<span class="volSep"></span>')+control('up')+'</div></div></div></section>';
-}
-export function volumeSheet(b){
-  const targets=b.media.targets||activeIds(b).map(id=>demoCatalog.speakers.find(s=>s.id===id));
-  const rooms=targets.map(t=>t?.name).filter(Boolean).join(' · ');
-  const value=b.media.volume;
-  return '<div class="volumeEditor"><div class="volumeInfo">'+icon('speaker',22)+
-    '<span id="volumeRooms">'+safe(rooms)+'</span><output id="volumeValue" for="volumeLevel">'+value+' %</output></div>'+
-    '<div class="volumeTrack">'+glyph('quiet',21)+
-    '<input type="range" min="0" max="100" step="1" id="volumeLevel" aria-label="Volum" aria-describedby="volumeRooms" aria-valuetext="'+value+' prosent" value="'+value+'" style="--level:'+value+'%">'+
-    glyph('loud',23)+'</div></div>';
 }
 function flowRows(lists,last){
   return '<div class="menugroup playlistRows">'+lists.map((p,n)=>
@@ -133,24 +122,37 @@ export function listSheet(m,last){
   return flowRows(m.lists,last)+'<p class="hint">Trykk på en spilleliste for å starte den.</p>';
 }
 
-// Cache artwork per media source. A late request can paint only the
-// canvases still assigned to its source, even after reordering the players.
 const art=new Map();
 export function clearCover(){
   for(const item of art.values())item.image?.close();
   art.clear();
 }
-export function paintCovers(c,blocks){
+export function devicePlayer(s,deviceIcon){
+  if(!s?.available)return '';
+  const clean=x=>x&&!/^[-–—]$/.test(x)?x:'';
+  const title=clean(s.track),app=clean(s.app);
+  const secondary=[...new Set([clean(s.artist),clean(s.album)])].filter(x=>x&&x!==title&&x!==app);
+  const state=s.playing===true?'Spiller nå':s.playing===false&&title?'På pause':s.playing===null?'Ukjent avspillingsstatus':'Ingen avspilling';
+  const caption=title||app||(s.playing?'Tittel ikke tilgjengelig':'Ingen programinformasjon');
+  return '<div id="deviceMedia"><div class="playingInfo">'+
+    '<span class="deviceArt" aria-hidden="true">'+icon(deviceIcon,30)+'<canvas class="deviceCover" hidden></canvas></span>'+
+    '<div><small>'+safe([state,title&&app].filter(Boolean).join(' · '))+'</small>'+
+    '<strong>'+safe(caption)+'</strong>'+(secondary.length?'<small>'+safe(secondary.join(' · '))+'</small>':'')+'</div></div>'+
+    (s.playing===true&&s.can.toggle?'<button class="primary" type="button" data-do="pauseDevice">'+glyph('pause',20)+'Pause</button>':'')+'</div>';
+}
+// Cache artwork per media source. A late request can paint only the
+// canvases still assigned to its source, even after reordering the players.
+export function paintCovers(c,blocks,detail){
   const wanted=new Map();
-  for(const b of blocks){
-    const s=b.media,info=s?.image;
-    if(!c||!b.music||!info?.id)continue;
-    const el=document.querySelector('.music[data-block="'+b.id+'"]');
-    if(!el)continue;
-    const key=JSON.stringify([c.host,info.id,info.updated,s.track,s.album,s.artist]);
+  function add(el,s){
+    const info=s?.image;
+    if(!el||!c||!info?.id)return;
+    const key=JSON.stringify([c.host,info.id,info.updated,s.track,s.album,s.artist,s.app]);
     if(!wanted.has(key))wanted.set(key,{id:info.id,roots:[]});
     wanted.get(key).roots.push(el);
   }
+  for(const b of blocks)if(b.music&&b.media?.image)add(document.querySelector('.music[data-block="'+b.id+'"]'),b.media);
+  if(detail)add(document.querySelector('#deviceMedia'),detail);
   for(const [key,item] of art){
     if(!wanted.has(key)){item.image?.close();art.delete(key)}
   }
@@ -169,7 +171,7 @@ async function paintCover(c,id,key,item){
       item.image=bitmap;
     }
     const {image}=item;
-    for(const el of item.roots)for(const canvas of el.querySelectorAll('.sleeve canvas,.coverGlow')){
+    for(const el of item.roots)for(const canvas of el.querySelectorAll('.sleeve canvas,.coverGlow,.deviceCover')){
       if(!canvas.hidden)continue;
       const side=canvas.classList.contains('coverGlow')?36:320;
       const cut=Math.min(image.width,image.height);

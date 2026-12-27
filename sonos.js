@@ -104,21 +104,6 @@ export async function playSelection(post,speaker,entry){
   return post(selection.path,selection.body);
 }
 
-// Only an absolute group-volume action scoped to the selected player is safe
-// here. Never guess the scale, or substitute a relative/mute action.
-export function groupVolumeCommand(cards,speaker,percent){
-  for(const {card,short,paths} of scopedCards(cards,speaker)){
-    const id=normalized(short).replace(/^(?:cloud|local)/,'').replace(/v?\d+$/,'');
-    if(card.deprecated||!/^(?:sonos)?(?:setgroupvolume|groupvolume(?:set)?|volumegroupset|volumesetgroup)$/.test(id))continue;
-    const args=Object.values(card.args||{}).filter(a=>a&&a.type!=='device');
-    const volume=args.find(a=>/^(?:volume|group_volume|groupVolume|volume_set|level|value|percentage)$/.test(a.name)&&
-      ['number','range'].includes(a.type)&&[1,100].includes(a.max)&&(a.min??0)===0);
-    if(!volume||args.some(a=>a!==volume&&a.optional!==true&&a.required!==false))continue;
-    return {path:paths[0]+'/run',body:{args:{[volume.name]:volume.max===1?percent/100:percent}}};
-  }
-  return null;
-}
-
 // The card belongs to the follower. On a device-scoped Homey card only
 // "device" can be the implicit owner. A second device field is the target,
 // and unlike an autocomplete argument it has no list endpoint.

@@ -1,6 +1,7 @@
 import {icon} from './icons.js';
-import {cleanFloors,liveHouse,roomContent,sensorKey} from './house-model.js?v=11';
-import {importPlan,planImage,sampleFloor} from './plan.js?v=11';
+import {cleanFloors,liveHouse,roomContent,sensorKey} from './house-model.js?v=19';
+import {importPlan,planImage,sampleFloor} from './plan.js?v=19';
+import {contains} from './room-areas.js?v=19';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const btn=(key,label,style='text',glyph='',i='')=>'<button type="button" class="'+style+'" data-plan="'+key+'" data-index="'+i+'">'+
@@ -161,7 +162,7 @@ export function mountEditor(form,block,catalog,demo,error){
     const manualSensors=zoneId?r.sensors:Array.from(chosen,id=>{
       const {device,cap}=options.get(id);return {device,cap};
     });
-    floor().rooms[n]={x:r.x,y:r.y,name,sensors:manualSensors,...(zoneId?{zoneId,...(primary?{primary}:{})}:{})};
+    floor().rooms[n]={x:r.x,y:r.y,name,sensors:manualSensors,...(r.area?{area:r.area}:{}),...(zoneId?{zoneId,...(primary?{primary}:{})}:{})};
     moving=null;showFloor(true);
   }
   function confirm(key,question,label){
@@ -237,7 +238,11 @@ export function mountEditor(form,block,catalog,demo,error){
         const box=button.getBoundingClientRect();
         const pos=v=>Math.round(Math.max(0,Math.min(1,v))*10000)/10000;
         const point=e.detail===0?{x:.5,y:.5}:{x:pos((e.clientX-box.left)/box.width),y:pos((e.clientY-box.top)/box.height)};
+        const occupied=floor().rooms.find((r,i)=>i!==moving&&r.area&&contains(r.area,point,false));
+        if(occupied)return error('Punktet ligger i '+occupied.name+'. Du kan justere grensen under Innstillinger → Romgrenser.');
         if(moving!==null){
+          const area=floor().rooms[moving].area;
+          if(area&&!contains(area,point))return error('Flytt markøren innenfor rommet, eller endre grensen under Innstillinger → Romgrenser.');
           Object.assign(floor().rooms[moving],point);moving=null;return showFloor();
         }
         if(floor().rooms.length>=60)return error('Du kan ha opptil 60 rom per etasje.');

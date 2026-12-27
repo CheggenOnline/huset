@@ -1,19 +1,7 @@
+import {consumeRelease} from './hold.js?v=19';
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 export const homeCamera=()=>({zoom:1,x:0,y:0});
 export const orientation={yaw:-.28,tilt:1.08};
-
-// Opening the dimmer can replace the pressed pin. On release a browser
-// may target the new dialog or its backdrop with a compatibility click.
-function consumeRelease(){
-  const controller=new AbortController();
-  const opts={capture:true,signal:controller.signal};
-  const clear=()=>controller.abort();
-  document.addEventListener('pointerdown',clear,opts);
-  document.addEventListener('click',e=>{
-    if(e.detail>0){e.preventDefault();e.stopImmediatePropagation()}
-    clear();
-  },opts);
-}
 
 // Pointer coordinates and pan offsets are in CSS pixels. Pinching keeps
 // the same part of the home between the user's fingers, including after a pan.

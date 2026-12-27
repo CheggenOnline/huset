@@ -69,7 +69,16 @@ Tidligere markører beholder målingene sine til du velger en sone. Du kan gå t
 
 Telefonen lager en forenklet strektegning og gir lange vannrette og loddrette streker høyde. Lysfeltene beregnes fra veggene og rompunktene. Grensene er omtrentlige, særlig ved åpne planløsninger og skrå vegger. Punktet viser status for den tilknyttede sonen. På kart med mange rom kan du zoome inn i forstørret visning eller finne rommet i romlisten.
 
-Fjern adresse og annen privat tekst før opplasting. Huset behandler bildet i nettleseren. En forenklet tegning, etasje- og romnavn, markører, sone-ID-er og valgte sensorreferanser lagres i den delte Homey-variabelen. Alle med lesetilgang til den variabelen kan hente dette. Originalfilen, bildeinformasjon og måleverdier sendes ikke til GitHub eller lagres i variabelen. I demomodus lagres oppsettet bare lokalt. Hvis oppsettet blir for stort, beskjær tegningene eller bruk tegninger med færre detaljer.
+Fjern adresse og annen privat tekst før opplasting. Huset behandler bildet i nettleseren. En forenklet tegning, etasje- og romnavn, markører, romgrenser, sone-ID-er og valgte sensorreferanser lagres i den delte Homey-variabelen. Alle med lesetilgang til den variabelen kan hente dette. Originalfilen, bildeinformasjon og måleverdier sendes ikke til GitHub eller lagres i variabelen. I demomodus lagres oppsettet bare lokalt. Hvis oppsettet blir for stort, beskjær tegningene eller bruk tegninger med færre detaljer.
+
+### Romgrenser
+
+1. Åpne **Innstillinger → Romgrenser** som administrator. Velg husoversikt hvis du har flere, og velg etasje og rom. Du kan også trykke i rommet på tegningen. Det blå feltet viser området som tilhører rommet.
+2. Velg **Tegn grense** og trykk på hjørnene i rekkefølge rundt den gule markøren. Bruk 3–48 punkter. Den siste kanten lukkes automatisk. Med **+** kan du zoome inn og dra i tegningen. Hjørner nær et hjørne i naborommet fester seg til samme punkt.
+3. Dra et punkt for å flytte det. Bruk **Angre** eller **Fjern hjørne** for å rette en feil. Trykk **Ferdig**. Du kan velge **Endre grense** og trykke på en kant for å sette inn et nytt hjørne.
+4. Gjenta for andre rom og velg **Lagre romgrenser**. Lukker du menyen før du lagrer, forkastes endringene. Velg **Automatisk** på et enkelt rom og lagre for å la Huset beregne feltet igjen.
+
+Grensene styrer lysfeltene i Kart, Etasjer og 3D, og hvilke rom du kan treffe i 3D. I Kart styrer du fortsatt lysene med rommarkøren. Huset fyller inn ledige områder for rom uten egen grense. Tilordningen av lys og sensorer styres fortsatt av sonen i Homey.
 
 ### Lys per sone
 
@@ -81,7 +90,13 @@ Dimming bruker alltid lysenes dimmere. Hvis Homey avviser en valgt Mood, gir Hus
 
 ### Ved oppdatering
 
-Åpne den oppdaterte versjonen på begge telefonene. Huset leser de eksisterende seksjonene i samme rekkefølge. Når oppsettet krever flere seksjoner, egne størrelser, en husoversikt, skjulte sonefiltre eller Moods per sone, lagres det i nytt format i den samme Homey-variabelen. En eldre versjon kan ikke lese eller overskrive dette formatet. Lukk og åpne appen på nytt hvis en telefon fortsatt viser den gamle menyen.
+Åpne den oppdaterte versjonen på begge telefonene. Huset leser de eksisterende seksjonene i samme rekkefølge. Når oppsettet krever flere seksjoner, egne størrelser, en husoversikt, romgrenser, skjulte sonefiltre eller Moods per sone, lagres det i nytt format i den samme Homey-variabelen. En eldre versjon kan ikke lese eller overskrive dette formatet. Lukk og åpne appen på nytt hvis en telefon fortsatt viser den gamle menyen.
+
+### Hold inne en enhet
+
+Hold inne en enhetsflis i omtrent et halvt sekund for å åpne detaljene midt på skjermen. Med tastatur kan du bruke **Skift + Enter**. Du kan se målinger, dimme lys og bruke knappene som er tilgjengelige for enheten. Et kort trykk fungerer som før.
+
+For Apple TV legger du til selve Apple TV-en under **Rediger oppsett → Rediger** på en enhetsseksjon. Med [Apple TV & HomePod](https://homey.app/no-no/app/com.basmilius.apple/) kan kortet vise tittel, app, omslag og avspillingsstatus. Hvilke felt som vises, avhenger av hva strømmetjenesten og Homey deler. Omslaget hentes fra Homey. Når enheten spiller og støtter pause, sender **Pause** en egen pausekommando til den valgte enheten. Det krever rett til å styre enheter. Avspillingsinformasjon lagres ikke i det delte oppsettet.
 
 ### Virtuelle trykknapper
 
@@ -117,9 +132,13 @@ Trykk på prosenttallet ved siden av høyttalernavnet for å vise en loddrett vo
 
 **Valgt høyttaler eller gruppe**
 
-Trykk på prosenttallet mellom volumknappene på musikkflisen. Rommene som er valgt i Huset, vises over skyveknappen. Dra til ønsket volum og slipp. Huset venter et halvt sekund og sender bare den siste verdien. Det kommer ingen melding ved vellykket justering. Pluss og minus bruker fortsatt de valgte Flowene.
+Trykk på prosenttallet i musikkflisen for å åpne samme loddrette kontroll som på høyttalerradene. Når du slipper, venter Huset et halvt sekund og sender bare den siste verdien. Et ventehjul vises mens Homey behandler endringen. Både hovedkontrollen og enkelthøyttalerne er låst i mellomtiden.
 
-For én høyttaler bruker Huset enhetens volumstyring i Homey. For en Sonos-gruppe viser Huset gjennomsnittet når alle de valgte høyttalerne rapporterer volum. Huset bruker **Sett gruppevolum** når det finner et støttet kort med kjent skala. Det styrer den faktiske Sonos-gruppen til hovedhøyttaleren. Hvis kortet mangler eller skalaen er ukjent, setter Huset samme prosent på hver valgte høyttaler. Pass på at valgene i Huset stemmer med rommene i Sonos hvis du har endret gruppen i en annen app.
+Hovedvolumet er gjennomsnittet av høyttalerne som er valgt i Huset. Juster hver høyttaler først til du er fornøyd med balansen. Står Kjøkken på 20 % og TV-rom på 30 %, gir 40 % på hovedkontrollen henholdsvis 35 % og 45 %. Huset leser nivåene fra Homey før justeringen og bruker en egen volumkommando per høyttaler som trenger endring. Alle må kunne leses og styres.
+
+Ved 0 eller 100 % justeres de andre høyttalerne så snittet blir riktig. Avrunding til hele prosent kan også gi små forskjeller. Når dette påvirker balansen, husker telefonen utgangspunktet lokalt for denne gruppen. Når det igjen er plass til forskjellene, gjenopprettes balansen hvis høyttalerne fortsatt rapporterer nivåene telefonen satte. Endrer du en høyttaler separat, tar neste justering utgangspunkt i de nye nivåene.
+
+Pluss og minus kjører fortsatt egne Flows hvis du har valgt dem. Uten en tilknyttet Flow justerer knappen gruppesnittet med fem prosentpoeng. Kontroller hvilke rom som er valgt i Huset hvis du endrer gruppen i Sonos.
 
 ## Sonos gjennom Homey
 
@@ -127,7 +146,7 @@ For én høyttaler bruker Huset enhetens volumstyring i Homey. For en Sonos-grup
 2. Under **Rediger oppsett** kan administrator trykke **Rediger** på en musikkseksjon, slå av eller på **Vis Sonos-lister og favoritter** og velge **Lagre musikk**. **Test Sonos** teller spillelister og favoritter på hovedhøyttaleren uten å starte avspilling.
 3. Åpne **Spillelister** i minispilleren. Trykk på et navn for å spille på de valgte høyttalerne. Administrator kan trykke på stjernen for å feste valget øverst på begge telefonene.
 
-Alle høyttalere står under hovedhøyttaleren. Raden for hovedhøyttaleren er grå. Trykk **Legg til i gruppe** på et annet rom. Huset bruker [Homeys gruppekort](https://homey.app/no-no/app/com.sonos/) for å legge akkurat den høyttaleren til i gruppen til hovedhøyttaleren. Knappen viser **Lagt til** når Homey har bekreftet. Menyen forblir åpen, så du kan legge til flere rom etter tur. Hvis Homey og Sonos bruker forskjellige navn, kan du bli bedt om å velge riktig spiller på raden.
+Alle høyttalere står under hovedhøyttaleren. Raden for hovedhøyttaleren er grå. Trykk **Legg til i gruppe** på et annet rom. Huset bruker [Homeys gruppekort](https://homey.app/no-no/app/com.sonos/) for å legge akkurat den høyttaleren til i gruppen til hovedhøyttaleren. Knappen viser et ventehjul mens du venter og **Lagt til** når Homey har bekreftet. Menyen forblir åpen, så du kan legge til flere rom etter tur. Hvis Homey og Sonos bruker forskjellige navn, kan du bli bedt om å velge riktig spiller på raden.
 
 Gruppering påvirker lyden for alle hjemme. Avspilling og sporskift styres fra hovedhøyttaleren. Frakoblede høyttalere og enheter uten Sonos-støtte kan ikke legges til. Bruk Sonos-appen for å ta rom ut av gruppen. Hvis gruppen endres utenfor Huset, kan du åpne menyen på nytt og legge til rommet igjen.
 

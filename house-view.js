@@ -1,7 +1,7 @@
 import {icon,roomIcon} from './icons.js';
-import {createScene,prepareTexture,paint,drawMini} from './house-scene.js?v=13';
+import {createScene,prepareTexture,paint,drawMini} from './house-scene.js?v=19';
 import {roomStats,lightsFor,rangeOf,sortedFloors,floorOrder,placeLabels} from './house-labels.js?v=16';
-import {bindGestures,homeCamera,orientation} from './house-gestures.js?v=15';
+import {bindGestures,homeCamera,orientation} from './house-gestures.js?v=19';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fit=(n,min,max)=>Math.max(min,Math.min(n,max));
@@ -225,7 +225,7 @@ function attach(root,block,state,offline,zoneMoods,mapRoomNames){
     const stats=f.rooms.map(r=>roomStats(r,offline));
     const item={index,name:f.name,rooms:f.rooms,stats,offline,zoneMoods,showNames:stacked()||mapRoomNames};
     if(state.mode==='list')return item;
-    const {w,h,ink}=f.plan,coords=f.rooms.map(r=>r.x+','+r.y).join(';');
+    const {w,h,ink}=f.plan,coords=JSON.stringify(f.rooms.map(r=>[r.x,r.y,r.area]));
     let entry=state.scenes[index];
     if(!entry||entry.w!==w||entry.h!==h||entry.ink!==ink||entry.coords!==coords){
       entry=state.scenes[index]={w,h,ink,coords,model:createScene(f)};

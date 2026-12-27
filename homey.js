@@ -1,6 +1,7 @@
-import {discover,isSonos,playSelection,prepareGroup,groupVolumeCommand} from './sonos.js?v=10';
+import {discover,isSonos,playSelection,prepareGroup} from './sonos.js?v=19';
+import {averageVolume,volumePlan} from './volume.js?v=19';
 
-import {cleanFloors,houseCatalog,liveHouse} from './house-model.js?v=14';
+import {cleanFloors,houseCatalog,liveHouse} from './house-model.js?v=19';
 
 // Only the panel definition is shared. Live values and keys are never written to the variable.
 export const variableName = 'Huset_Dashboard_v1';
@@ -68,11 +69,6 @@ async function request(c,path,method='GET',body,image=false,group=false){
     check(!id||!received||received===id,'Homey-ID stemmer ikke med svaret.');
     if(res.status===401)throw new Error('Homey avviste nøkkelen. Sjekk at den hører til denne Homey-en og fortsatt er aktiv.');
     if(!res.ok&&path.startsWith('flow/flowcardaction')){
-      if(group==='volume'){
-        if(!write&&[403,404].includes(res.status))return {};
-        if(res.status===403)throw new Error('Homey avviste gruppevolumet. Sjekk tilgangen til Flows på denne telefonen.');
-        throw new Error('Kunne ikke stille inn gruppevolumet i Homey ('+res.status+').');
-      }
       if(group&&res.status===403)throw new Error(write?'Gruppering krever «Flows» (homey.flow) på denne telefonen.':'Sjekk «Vis Flows» på denne telefonen.');
       if(group&&[400,404].includes(res.status)){
         const phase=write?'Homey avviste grupperingen':path.endsWith('/flowcardaction')?
@@ -123,7 +119,7 @@ function guessDevice(name,type){
     if(/ute|hage/.test(n))return 'outdoor';
     return 'bulb';
   }
-  if(type==='tv'||/\btv\b/.test(n))return 'tv';
+  if(type==='tv'||type==='settopbox'||/\btv\b/.test(n))return 'tv';
   if(type==='speaker')return 'speaker';
   if(type==='fan'||n.includes('vifte'))return 'fan';
   if(n.includes('kaffe'))return 'coffee';
@@ -148,12 +144,22 @@ export function devices(raw,zones){
     const o=d.capabilitiesObj||{},caps=Array.isArray(d.capabilities)?d.capabilities:[];
     const has=k=>!!o[k]||caps.includes(k);
     const toggle=has('onoff')&&o.onoff?.setable!==false&&o.onoff?.getable!==false;
-    const press=!toggle&&pressCapability(o,caps);
-    if(!toggle&&!press&&!has('measure_temperature'))continue;
+    const media=has('speaker_playing')||has('speaker_track')||has('now_playing_app');
+    const press=!toggle&&!media&&pressCapability(o,caps);
+    if(!toggle&&!press&&!media&&!has('measure_temperature'))continue;
     const name=String(d.name||'Enhet').slice(0,60);
     const room=String(zones?.[d.zone]?.name||d.zoneName||'Hjem').slice(0,36);
     const tile={id:'d_'+d.id,kind:toggle?'switch':press?'button':'sensor',name,room,icon:toggle||press?guessDevice(name,d.virtualClass||d.class):'thermo',available:d.available!==false&&d.ready!==false};
     if(press)tile.pressCap=press;
+    if(media){
+      tile.media=playingDevice(d);
+      if(!toggle)tile.icon=['tv','settopbox'].includes(d.class)?'tv':'speaker';
+    }
+    if(tile.available){
+      for(const [cap,key] of [['measure_humidity','humidity'],['measure_battery','battery'],['measure_power','watts']]){
+        if(o[cap]?.getable!==false&&Number.isFinite(o[cap]?.value))tile[key]=o[cap].value;
+      }
+    }
     if(toggle){
       tile.on=typeof o.onoff?.value==='boolean'?o.onoff.value:null;
       if(has('dim')&&o.dim?.setable!==false)tile.dim=Number.isFinite(o.dim?.value)?Math.min(1,Math.max(0,o.dim.value)):null;
@@ -281,7 +287,7 @@ function cleanZoneMoods(settings,invalid){
 }
 export function layout(input){
   const invalid='Variabelen '+variableName+' har ukjent innhold. Den blir ikke overskrevet.';
-  check([1,2,3,4,5].includes(input?.schema)&&Number.isSafeInteger(input.rev)&&input.rev>0,invalid);
+  check([1,2,3,4,5,6].includes(input?.schema)&&Number.isSafeInteger(input.rev)&&input.rev>0,invalid);
   if(input.schema===1){
     check(Array.isArray(input.tiles)&&input.tiles.length<=150&&input.tiles.every(t=>t&&t.kind!=='mood')&&
       Array.isArray(input.moods??[])&&input.blocks===undefined,invalid);
@@ -336,6 +342,7 @@ function parse(v){
 function serialize(board){
   // Preserve the old wire format while the four original slots are enough.
   // A custom layout uses a newer schema, so older clients cannot erase it.
+  if(board.blocks.some(b=>b.floors?.some(f=>f.rooms.some(r=>r.area))))return JSON.stringify({...board,schema:6});
   if(board.zoneMoods?.length||board.blocks.some(b=>b.showZoneFilter===false))return JSON.stringify({...board,schema:5});
   if(board.blocks.some(b=>b.floors?.some(f=>f.rooms.some(r=>r.zoneId))))return JSON.stringify({...board,schema:4});
   if(board.blocks.some(b=>b.size||b.type==='house'))return JSON.stringify({...board,schema:3});
@@ -528,10 +535,13 @@ function albumImage(d){
 export function nowPlaying(raw,id){
   if(!id)return null;
   const d=itemList(raw).find(x=>x.id===id&&audioDevice(x));
+  return playingDevice(d);
+}
+function playingDevice(d){
   if(!d||d.available===false||d.ready===false)return {available:false,sonos:!!d&&isSonos(d),name:String(d?.name||'Ukjent høyttaler').slice(0,60)};
   const caps=d.capabilitiesObj||{};
-  const field=k=>typeof caps[k]?.value==='string'?caps[k].value.trim().slice(0,180):'';
-  const playing=caps.speaker_playing?.value;
+  const field=k=>caps[k]?.getable!==false&&typeof caps[k]?.value==='string'?caps[k].value.trim().slice(0,180):'';
+  const playing=caps.speaker_playing?.getable===false?null:caps.speaker_playing?.value;
   const {volume}=speakerLevel(d);
   const can={volume:!!caps.volume_set&&caps.volume_set.setable!==false};
   for(const [key,cap] of Object.entries(transport)){
@@ -539,9 +549,22 @@ export function nowPlaying(raw,id){
       (key!=='toggle'||typeof playing==='boolean');
   }
   return {available:true,sonos:isSonos(d),name:String(d.name||'Høyttaler').slice(0,60),track:field('speaker_track'),
-    artist:field('speaker_artist'),album:field('speaker_album'),image:albumImage(d),
+    artist:field('speaker_artist'),album:field('speaker_album'),app:field('now_playing_app'),image:albumImage(d),
     playing:typeof playing==='boolean'?playing:null,
     volume,can};
+}
+// Never send a play/pause toggle. A second press or a delayed response must
+// not restart playback, change power, or target a different music section.
+export async function pauseDevice(c,blockId,rev,tile){
+  check(tile&&/^d_[a-zA-Z0-9_-]{1,100}$/.test(tile.id)&&tile.media?.playing===true,'Ingen aktiv avspilling.');
+  const latest=await read(c);
+  const current=latest.blocks.find(b=>b.type==='devices'&&b.id===blockId)?.items.find(t=>t.id===tile.id);
+  check(rev===latest.rev&&current?.available,'Enheten er endret eller frakoblet.');
+  const now=current.media;
+  if(now?.playing===false)return;
+  check(now?.playing===true&&now.can.toggle&&now.track===tile.media.track&&now.app===tile.media.app,
+    'Avspillingen er endret eller utilgjengelig. Sjekk status og prøv igjen.');
+  await request(c,'devices/device/'+tile.id.slice(2)+'/capability/speaker_playing','PUT',{value:false});
 }
 function playback(raw,m,c,blockId){
   const ids=speakerIds(m,c,blockId);
@@ -550,12 +573,11 @@ function playback(raw,m,c,blockId){
   const first=selected[0],can={};
   const grouped=selected.length>1&&first.sonos;
   for(const key of musicButtons)can[key]=(grouped?[first]:selected).every(s=>s.available&&s.can?.[key]);
-  const groupVolume=grouped&&selected.every(s=>s.sonos);
-  can.volume=selected.every(s=>s.available)&&(groupVolume||selected.every(s=>s.can?.volume));
-  const volume=groupVolume&&selected.every(s=>Number.isFinite(s.volume))?
-    Math.round(selected.reduce((sum,s)=>sum+s.volume,0)/selected.length):first.volume;
+  const volume=averageVolume(selected.map(s=>s.volume));
+  can.volume=volume!==null&&selected.every(s=>s.available&&s.can?.volume);
+  if(selected.length>1)can.up=can.down=can.volume;
   const direct=selected.every(s=>s.id===m.speaker?(m.sonos??s.sonos):s.sonos);
-  return {...first,volume,can,direct,grouped,targets:selected.map(({id,name,available})=>({id,name,available}))};
+  return {...first,volume,can,direct,grouped,targets:selected.map(({id,name,available,volume})=>({id,name,available,volume}))};
 }
 export async function cover(c,id){
   check(typeof id==='string'&&validId.test(id));
@@ -617,29 +639,26 @@ export async function setSpeakerVolume(c,board,id,percent,previous){
   check(current===previous,'Volumet er endret på en annen enhet. Sjekk nivået og prøv igjen.');
   await request(c,'devices/device/'+id+'/capability/volume_set','PUT',{value:percent/100});
 }
-// A transport command only goes to the coordinator. Absolute volume either
-// uses the coordinator's group card once, or addresses every selected output.
+// Playback still uses the coordinator. To preserve each room's calibration,
+// set individual levels for the exact outputs selected on this phone.
 export async function setVolume(c,board,percent,stillCurrent){
   check(Number.isInteger(percent)&&percent>=0&&percent<=100,'Ugyldig volum.');
   const ids=checkedIds(c,board,board.music);
-  const [m,raw,cards]=await Promise.all([
-    currentMusic(c,board),request(c,'devices/device'),
-    board.media.grouped?request(c,'flow/flowcardaction','GET',null,false,'volume'):null
-  ]);
+  const [m,raw]=await Promise.all([currentMusic(c,board),request(c,'devices/device')]);
   if(!stillCurrent())return false;
   checkedIds(c,board,m);
   const players=ids.map(id=>({id,...nowPlaying(raw,id)}));
   const missing=players.filter(p=>!p.available);
   check(!missing.length,'Frakoblet – '+missing.map(p=>p.name).join(', ')+'. Endre valget under Høyttalere.');
-  const command=cards&&players.every(p=>p.sonos)&&groupVolumeCommand(cards,ids[0],percent);
-  if(command){
-    await request(c,command.path,'POST',command.body,false,'volume');
-  }else{
-    const fixed=players.filter(p=>!p.can.volume);
-    check(!fixed.length,'Kan ikke justere volum på '+fixed.map(p=>p.name).join(', ')+'.');
-    await sendToOutputs(players,p=>request(c,'devices/device/'+p.id+'/capability/volume_set','PUT',{value:percent/100}));
-  }
-  return true;
+  const fixed=players.filter(p=>!p.can.volume||!Number.isFinite(p.volume));
+  check(!fixed.length,'Kan ikke justere volum på '+fixed.map(p=>p.name).join(', ')+'.');
+  const plan=await volumePlan(c.host,players,percent);
+  if(!stillCurrent())return false;
+  const changed=players.filter(p=>plan.levels.get(p.id)!==p.volume);
+  await sendToOutputs(changed,p=>request(c,'devices/device/'+p.id+'/capability/volume_set','PUT',
+    {value:plan.levels.get(p.id)/100}));
+  plan.confirm();
+  return plan.levels;
 }
 export async function musicCommand(c,board,action,id){
   const m=await currentMusic(c,board);

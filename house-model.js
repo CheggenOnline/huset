@@ -1,3 +1,5 @@
+import {shapeError} from './room-areas.js?v=19';
+
 // A marker stores a Homey zone ID or a manual list. Device membership and
 // values are resolved locally from each new Homey snapshot on both phones.
 const deviceId=/^[a-zA-Z0-9_-]{1,100}$/;
@@ -178,6 +180,10 @@ export function cleanFloors(floors){
       });
       valid(new Set(sensors.map(sensorKey)).size===sensors.length);
       const room={name:r.name.trim(),x:r.x,y:r.y,sensors};
+      if(r.area!==undefined){
+        valid(!shapeError(r.area));
+        room.area=r.area.map(([x,y])=>[x,y]);
+      }
       if(r.zoneId!==undefined){
         valid(validId(r.zoneId));
         room.zoneId=r.zoneId;
