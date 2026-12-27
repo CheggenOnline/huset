@@ -1,6 +1,6 @@
 import {icon} from './icons.js';
-import {cleanFloors,liveHouse,roomContent,sensorKey} from './house-model.js?v=20';
-import {importPlan,planImage,sampleFloor} from './plan.js?v=20';
+import {cleanFloors,liveHouse,roomContent,sensorKey} from './house-model.js?v=22';
+import {importPlan,planImage,sampleFloor} from './plan.js?v=22';
 import {contains} from './room-areas.js?v=19';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -163,6 +163,7 @@ export function mountEditor(form,block,catalog,demo,error){
       const {device,cap}=options.get(id);return {device,cap};
     });
     floor().rooms[n]={x:r.x,y:r.y,name,sensors:manualSensors,...(r.area?{area:r.area}:{}),
+      ...(r.lamps&&zoneId===r.zoneId?{lamps:r.lamps}:{}),
       ...(r.label?{label:r.label}:{}),...(zoneId?{zoneId,...(primary?{primary}:{})}:{})};
     moving=null;showFloor(true);
   }

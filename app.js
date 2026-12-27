@@ -1,18 +1,18 @@
 import {icon as i, roomIcon} from './icons.js';
-import {demoCatalog,houseCatalog,liveHouse} from './house-model.js?v=20';
-import {mountEditor as mountHouse} from './house-editor.js?v=20';
-import {mountAreas} from './room-editor.js?v=21';
+import {demoCatalog,houseCatalog,liveHouse} from './house-model.js?v=22';
+import {mountEditor as mountHouse} from './house-editor.js?v=22';
+import {mountAreas} from './room-editor.js?v=22';
 import {bindDeviceHold} from './hold.js?v=21';
-import * as house from './house-view.js?v=21';
-import * as sections from './sections.js?v=20';
+import * as house from './house-view.js?v=22';
+import * as sections from './sections.js?v=22';
 import {mountZoneMoods} from './zone-moods.js?v=14';
-import * as homey from './homey.js?v=20';
-import * as music from './music.js?v=20';
+import * as homey from './homey.js?v=22';
+import * as music from './music.js?v=22';
 import {mountSpeakerLevels,openVolumeFader} from './speaker-levels.js?v=19';
 import {averageVolume} from './volume.js?v=19';
-import {updateWeather,weatherDetails} from './weather.js?v=20';
-import {lamp,shortcut,check,symbolNames,deviceIcons,scenes} from './homey.js?v=20';
-import {installed,memorable,recall,remember,forget,getDemo,storeDemo,demo,runDemo} from './phone.js?v=20';
+import {updateWeather,weatherDetails} from './weather.js?v=22';
+import {lamp,shortcut,check,symbolNames,deviceIcons,scenes} from './homey.js?v=22';
+import {installed,memorable,recall,remember,forget,getDemo,storeDemo,demo,runDemo} from './phone.js?v=22';
 
 const $=s=>document.querySelector(s);
 const esc=value=>String(value??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
@@ -404,6 +404,7 @@ function settings(){
   const editing=isOwner()?'<div class="menugroup mainSettings">'+
     menuButton('manage','sort','Rediger oppsett','Seksjoner, innhold og rekkefølge')+
     menuButton('roomAreas','blocks','Romgrenser','Tegn grenser og flytt etiketter på kartet')+
+    menuButton('lightSources','pendant','Lyskilder','Plasser lamper på kartet og test gløden')+
     menuButton('zoneMoods','bulb','Lys per sone','Velg Moods for lys på og av i Kart')+
     menuButton('appearance','grid','Appearance',(style.compact?'Kompakte fliser':'Standardfliser')+' · '+(style.headings?'Med overskrifter':'Uten overskrifter'))+
     '</div>':'';
@@ -418,13 +419,15 @@ function settings(){
     '</div>'+(profile?'':note('Demoen lagres lokalt. Her kan du teste brytere uten å endre noe i Homey.'))+
     '<a class="plainLink" href="'+esc(new URL('../webapps/',import.meta.url).href)+'" target="_blank" rel="noopener noreferrer">Alle webapper</a>');
 }
-function roomAreas(){
-  check(isOwner(),'Bare administrator kan endre romgrenser.');
+function roomAreas(lighting=false){
+  check(isOwner(),'Bare administrator kan endre kartet.');
   const ready=board.blocks.some(b=>b.floors?.some(f=>f.rooms.length));
-  sheet('roomAreas','Romgrenser',ready?'<form id="areaForm"></form>':
-    note('Legg til en plantegning og marker rommene i Oversikt hus før du justerer grensene.')+
+  sheet('roomAreas',lighting?'Lyskilder':'Romgrenser',ready?'<form id="areaForm"></form>':
+    note('Legg til en plantegning og marker rommene i Oversikt hus først.')+
     button('manage','Rediger oppsett','sort','secondary'),'settings');
-  if(ready)areaDraft=mountAreas($('#areaForm'),board.blocks,homey.appearance(board.appearance).mapRoomNames,!!issue);
+  if(ready)areaDraft=mountAreas($('#areaForm'),board.blocks,{
+    lighting,showNames:homey.appearance(board.appearance).mapRoomNames,offline:!!issue
+  });
 }
 async function zoneMoods(){
   check(isOwner(),'Bare administrator kan velge Moods for sonene.');
@@ -1011,7 +1014,7 @@ async function submitForm(form){
     case 'sectionForm':return addSection(data);
     case 'houseForm':return saveHouse(data);
     case 'areaForm':{
-      check(screen==='roomAreas'&&areaDraft&&formRev===board.rev,'Oppsettet er endret. Åpne Romgrenser på nytt.');
+      check(screen==='roomAreas'&&areaDraft&&formRev===board.rev,'Oppsettet er endret. Åpne kartinnstillingene på nytt.');
       await saveBoard({...board,blocks:areaDraft(board.blocks)});
       close();toast('Kartet er lagret');return;
     }
@@ -1061,6 +1064,7 @@ async function dispatch(action,id,element){
     case 'close':return close();
     case 'settings':return settings();
     case 'roomAreas':return roomAreas();
+    case 'lightSources':return roomAreas(true);
     case 'zoneMoods':return zoneMoods();
     case 'forecast':return sheet('forecast','Værvarsel',weatherDetails());
     case 'appearance':{

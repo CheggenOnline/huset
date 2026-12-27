@@ -196,6 +196,23 @@ export function cleanFloors(floors){
           room.primary=r.primary;
         }
       }
+      // Only references and floor coordinates are shared. A saved point
+      // never adds a light to a zone or grants control of a device.
+      if(r.lamps!==undefined){
+        valid(room.zoneId&&Array.isArray(r.lamps));
+        const seen=new Set();
+        const lamps=r.lamps.map(l=>{
+          valid(typeof l?.id==='string'&&/^(?:d_)?[a-zA-Z0-9_-]{1,100}$/.test(l.id)&&!seen.has(l.id));
+          seen.add(l.id);
+          valid(Array.isArray(l.points)&&l.points.length>0);
+          const points=l.points.map(p=>{
+            valid(Array.isArray(p)&&p.length===2&&p.every(coordinate));
+            return p.slice();
+          });
+          return {id:l.id,points};
+        });
+        if(lamps.length)room.lamps=lamps;
+      }
       return room;
     });
     return {name:f.name.trim(),plan:{w,h,ink},rooms};

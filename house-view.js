@@ -1,5 +1,5 @@
 import {icon,roomIcon} from './icons.js';
-import {createScene,prepareTexture,paint,drawMini} from './house-scene.js?v=21';
+import {createScene,prepareTexture,paint,drawMini} from './house-scene.js?v=22';
 import {roomStats,lightsFor,rangeOf,sortedFloors,floorOrder,placeLabels} from './house-labels.js?v=20';
 import {bindGestures,homeCamera,orientation} from './house-gestures.js?v=21';
 

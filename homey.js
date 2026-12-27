@@ -1,7 +1,7 @@
 import {discover,isSonos,playSelection,prepareGroup} from './sonos.js?v=19';
 import {averageVolume,volumePlan} from './volume.js?v=19';
 
-import {cleanFloors,houseCatalog,liveHouse} from './house-model.js?v=20';
+import {cleanFloors,houseCatalog,liveHouse} from './house-model.js?v=22';
 
 // Only the panel definition is shared. Live values and keys are never written to the variable.
 export const variableName = 'Huset_Dashboard_v1';
@@ -287,7 +287,7 @@ function cleanZoneMoods(settings,invalid){
 }
 export function layout(input){
   const invalid='Variabelen '+variableName+' har ukjent innhold. Den blir ikke overskrevet.';
-  check([1,2,3,4,5,6,7].includes(input?.schema)&&Number.isSafeInteger(input.rev)&&input.rev>0,invalid);
+  check([1,2,3,4,5,6,7,8].includes(input?.schema)&&Number.isSafeInteger(input.rev)&&input.rev>0,invalid);
   if(input.schema===1){
     check(Array.isArray(input.tiles)&&input.tiles.length<=150&&input.tiles.every(t=>t&&t.kind!=='mood')&&
       Array.isArray(input.moods??[])&&input.blocks===undefined,invalid);
@@ -342,6 +342,7 @@ function parse(v){
 function serialize(board){
   // Preserve the old wire format while the four original slots are enough.
   // A custom layout uses a newer schema, so older clients cannot erase it.
+  if(board.blocks.some(b=>b.floors?.some(f=>f.rooms.some(r=>r.lamps?.length))))return JSON.stringify({...board,schema:8});
   if(board.blocks.some(b=>b.floors?.some(f=>f.rooms.some(r=>r.label))))return JSON.stringify({...board,schema:7});
   if(board.blocks.some(b=>b.floors?.some(f=>f.rooms.some(r=>r.area))))return JSON.stringify({...board,schema:6});
   if(board.zoneMoods?.length||board.blocks.some(b=>b.showZoneFilter===false))return JSON.stringify({...board,schema:5});

@@ -59,7 +59,7 @@ I **Kart** og **Rom** kan du sveipe mot venstre for neste etasje og mot høyre f
 - **Rom** viser temperatur, luftfuktighet og antall tente lys for hvert rom i valgt etasje. Trykk på en rad for å åpne rommet.
 - **3D** åpner automatisk i fullskjerm og viser etasjene over hverandre. Trykk på krysset øverst til høyre for å gå tilbake til dashboardet. Varme, gule områder og gule punkter viser hvor det er lys på. Dra sidelengs for å rotere og opp eller ned for å endre vinkelen. Bruk to fingre, musehjulet eller pluss og minus for å zoome. Når du har zoomet inn, kan du dra for å flytte huset og bruke pilene for å rotere. Trykk på zoomtallet for å tilbakestille visningen. Trykk på et rompunkt for å gå over til kartet med rommet markert.
 
-I **Etasjer**, **Kart** og **3D** følger gløden i hvert rom andelen lys som er på i sonen. To av fire tente lys gir halv glød. Alle lys teller likt uansett dimmenivå. Lys med ukjent status inngår i totalen, men gir ingen glød.
+I **Etasjer**, **Kart** og **3D** kommer gløden fra lampene du har plassert. Når du dimmer opp, blir lyset sterkere og brer seg lenger. Ved høy lysstyrke kan lysfeltene gli sammen. Lys uten egne lamper bruker rommarkøren og bidrar etter andel og dimmenivå. Et vanlig av/på-lys regnes som fullt tent når det er på. Lys med ukjent status gir ingen glød.
 
 I **Rom** betyr en strek at en måling mangler. I **Etasjer** betyr en strek i lyskolonnen at ingen lys er koblet til etasjen. Et spørsmålstegn ved en lyspære betyr at lysstatusen er ukjent. Et plusstegn etter antallet betyr at noen lys mangler status. Hvert lys telles én gang i hustotalen, også når samme sone er markert flere steder.
 
@@ -71,7 +71,7 @@ Tidligere markører beholder målingene sine til du velger en sone. Du kan gå t
 
 Telefonen lager en forenklet strektegning og gir lange vannrette og loddrette streker høyde. Lysfeltene beregnes fra veggene og rompunktene. Grensene er omtrentlige, særlig ved åpne planløsninger og skrå vegger. Punktet viser status for den tilknyttede sonen. På kart med mange rom kan du zoome inn i forstørret visning eller finne rommet i romlisten.
 
-Fjern adresse og annen privat tekst før opplasting. Huset behandler bildet i nettleseren. En forenklet tegning, etasje- og romnavn, markører, romgrenser, etikettplasseringer, sone-ID-er og valgte sensorreferanser lagres i den delte Homey-variabelen. Alle med lesetilgang til den variabelen kan hente dette. Originalfilen, bildeinformasjon og måleverdier sendes ikke til GitHub eller lagres i variabelen. I demomodus lagres oppsettet bare lokalt. Hvis oppsettet blir for stort, beskjær tegningene eller bruk tegninger med færre detaljer.
+Fjern adresse og annen privat tekst før opplasting. Huset behandler bildet i nettleseren. En forenklet tegning, etasje- og romnavn, markører, romgrenser, etikettplasseringer, lys-ID-er med lampeplasseringer, sone-ID-er og valgte sensorreferanser lagres i den delte Homey-variabelen. Alle med lesetilgang til den variabelen kan hente dette. Originalfilen, bildeinformasjon og måleverdier sendes ikke til GitHub eller lagres i variabelen. I demomodus lagres oppsettet bare lokalt. Hvis oppsettet blir for stort, beskjær tegningene eller bruk tegninger med færre detaljer.
 
 ### Romgrenser
 
@@ -91,6 +91,16 @@ Grensene styrer lysfeltene i Kart, Etasjer og 3D, og hvilke rom du kan treffe i 
 
 Flyttingen påvirker bare visningen i **Kart**. Romgrenser, plassering i 3D og koblingen til Homey er uendret. Trykk på etiketten i kartet for å styre lyset eller hold inne for å dimme.
 
+### Lyskilder
+
+1. Åpne **Innstillinger → Lyskilder** som administrator. Velg etasje, rom og **Lys i Homey**. Et rom må være koblet til en Homey-sone med lys.
+2. Trykk i det blå rommet én gang per lampe. Hvis én dimmer styrer seks spotter, velger du dimmeren og trykker på de seks stedene. Alle spottene følger dimmeren og teller samlet som ett lys i oversikten.
+3. Dra en lampe for å flytte den. Markørene for valgt lys er gule. Trykk på en annen markør for å velge den. Bruk **Fjern lampe** eller **Angre** ved behov. Zoom inn med **+** for å plassere lamper tett.
+4. Velg **Test glød** og dra glidebryteren. Testen simulerer alle lysene i valgt rom på telefonen. Lampene hjemme beholder innstillingene sine. Velg **Tilbake til plassering** for å fortsette.
+5. Velg **Lagre endringer** for å dele plasseringene med begge telefonene. Du kan redigere flere rom før du lagrer.
+
+Fjerner du siste lampe fra et lys, får det automatisk plassering ved rommarkøren igjen. Hvis du endrer romgrensene, vises lamper som havner utenfor rommet med rødt i redigeringen. Flytt dem inn i rommet. Bytter du Homey-sone for rommet, må du plassere lysene fra den nye sonen.
+
 ### Lys per sone
 
 Åpne **Innstillinger → Lys per sone** som administrator. Velg en sone og angi en Homey Mood for **Lys på**, **Lys av** eller begge. Moods i sonen vises først. Velger du en Mood fra en annen sone, vil Homey styre enhetene som inngår i den stemningen. En Mood trenger ingen egen flis på dashboardet. Velg **Lagre valg** for å dele oppsettet med begge telefonene.
@@ -101,7 +111,7 @@ Dimming bruker alltid lysenes dimmere. Hvis Homey avviser en valgt Mood, gir Hus
 
 ### Ved oppdatering
 
-Åpne den oppdaterte versjonen på begge telefonene. Huset leser de eksisterende seksjonene i samme rekkefølge. Når oppsettet krever flere seksjoner, egne størrelser, en husoversikt, romgrenser, egne etikettplasseringer, skjulte sonefiltre eller Moods per sone, lagres det i nytt format i den samme Homey-variabelen. En eldre versjon kan ikke lese eller overskrive dette formatet. Lukk og åpne appen på nytt hvis en telefon fortsatt viser den gamle menyen.
+Åpne den oppdaterte versjonen på begge telefonene. Huset leser de eksisterende seksjonene i samme rekkefølge. Når oppsettet krever flere seksjoner, egne størrelser, en husoversikt, romgrenser, egne etikett- eller lampeplasseringer, skjulte sonefiltre eller Moods per sone, lagres det i nytt format i den samme Homey-variabelen. En eldre versjon kan ikke lese eller overskrive dette formatet. Lukk og åpne appen på nytt hvis en telefon fortsatt viser den gamle menyen.
 
 ### Hold inne en enhet
 

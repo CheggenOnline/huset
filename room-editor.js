@@ -1,9 +1,10 @@
 import {icon} from './icons.js';
 import {floorOrder,placeLabels} from './house-labels.js?v=20';
-import {createScene,editingWalls} from './house-scene.js?v=21';
-import {previewPins} from './house-view.js?v=21';
+import {createScene,editingWalls} from './house-scene.js?v=22';
+import {previewPins} from './house-view.js?v=22';
 import {maxCorners,boundaryError} from './room-areas.js?v=19';
 import {snapTargets,snapTo,unit} from './room-snap.js?v=20';
+import {lampEditor,hasLights} from './lamp-editor.js?v=22';
 
 const clamp=(x,lo,hi)=>Math.min(hi,Math.max(lo,x));
 const tool=(key,label,glyph='')=>'<button type="button" data-area="'+key+'">'+(glyph?icon(glyph,17):'')+label+'</button>';
@@ -11,9 +12,9 @@ const path=points=>points.map(([x,y])=>x*10000+','+y*10000).join(' ');
 const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 const copy=area=>area?.map(p=>p.slice());
 
-// Draft outlines and label positions against the latest device readings,
+// Draft outlines and label or lamp positions against the latest device readings,
 // leaving Homey zone links, markers, sensors and lights untouched.
-export function mountAreas(form,blocks,showNames=true,offline=false){
+export function mountAreas(form,blocks,{showNames=true,offline=false,lighting=false}={}){
   const houses=blocks.filter(b=>b.floors?.some(f=>f.rooms.length)).map(b=>({
     id:b.id,name:b.name,floors:b.floors.map(f=>({...f,rooms:f.rooms.map(r=>({...r,area:copy(r.area)}))}))
   }));
@@ -44,11 +45,14 @@ export function mountAreas(form,blocks,showNames=true,offline=false){
   const stage=get('.areaStage'),plane=get('.areaPlane'),knots=get('.areaKnots'),hint=get('.areaHint');
   const canvas=get('canvas'),ctx=canvas.getContext('2d');
   const locked=()=>document.body.classList.contains('busy');
+  const lamps=lighting?lampEditor({get,key,tool,pin,paint,message,ctx,offline}):null;
   function chooseHouse(){
     house=houses[Number(building.value)];
     const order=floorOrder(house.floors).filter(i=>house.floors[i].rooms.length);
     level.replaceChildren(...order.map(i=>new Option(house.floors[i].name,i)));
-    level.value=String(order.find(i=>house.floors[i].name.toLowerCase().startsWith('1.'))??order[0]);
+    const lit=lamps?order.filter(i=>house.floors[i].rooms.some(hasLights)):[];
+    const choices=lit.length?lit:order;
+    level.value=String(choices.find(i=>house.floors[i].name.toLowerCase().startsWith('1.'))??choices[0]);
     chooseFloor();
   }
   function chooseFloor(){
@@ -58,13 +62,14 @@ export function mountAreas(form,blocks,showNames=true,offline=false){
     canvas.width=w;canvas.height=h;
     stage.style.aspectRatio=w+' / '+h;
     stage.style.width='min(100%, '+(46*w/h)+'dvh)';
-    selector.replaceChildren(...floor.rooms.map((r,i)=>new Option((i+1)+' · '+r.name,i)));
+    selector.replaceChildren(...floor.rooms.map((r,i)=>new Option(lamps?r.name:(i+1)+' · '+r.name,i)));
     scale=1;tx=ty=0;transform();
-    select(0);
+    select(lamps?Math.max(0,floor.rooms.findIndex(hasLights)):0);
   }
   function select(i){
     index=i;selector.value=String(index);
     if(scale>1)centre();
+    if(lamps)return lamps.open(floor,model,index);
     show();
   }
   function transform(){
@@ -223,6 +228,7 @@ export function mountAreas(form,blocks,showNames=true,offline=false){
       if(labels)arrangeLabels();
       return;
     }
+    if(lamps)return lamps.action(id);
     if(labels)return labelAction(id);
     if(!edit){
       if(id==='auto')apply(null);
@@ -273,6 +279,7 @@ export function mountAreas(form,blocks,showNames=true,offline=false){
   }
   function tap(x,y,rect,marker){
     const raw=[(x-rect.left)/rect.width,(y-rect.top)/rect.height];
+    if(lamps)return lamps.place(raw);
     if(labels){rememberLabel();moveLabel(...raw);return}
     if(!edit){
       const i=marker??model.areas.at((x-rect.left)*model.w/rect.width,(y-rect.top)*model.h/rect.height);
@@ -293,6 +300,7 @@ export function mountAreas(form,blocks,showNames=true,offline=false){
     stage.setPointerCapture(e.pointerId);
     drag={id:e.pointerId,x:e.clientX,y:e.clientY,tx,ty,rect:plane.getBoundingClientRect(),i,
       marker:marker?Number(marker.dataset.marker):null,moved:false};
+    if(lamps)drag.lamp=lamps.pick(e.target.closest('[data-lamp]'));
     if(i>=0){edit.selected=i;outline()}
     if(labels&&badge){
       const b=badge.getBoundingClientRect();
@@ -308,7 +316,9 @@ export function mountAreas(form,blocks,showNames=true,offline=false){
     if(!drag.moved&&i>=0)checkpoint();
     if(!drag.moved&&drag.badge)rememberLabel();
     drag.moved=true;
-    if(drag.badge){
+    if(drag.lamp){
+      lamps.move(drag.lamp,(e.clientX-x)/rect.width,(e.clientY-y)/rect.height);
+    }else if(drag.badge){
       moveLabel((drag.cx+e.clientX-x)/rect.width,(drag.cy+e.clientY-y)/rect.height,drag.badge);
     }else if(i>=0){
       const origin=edit.history.at(-1).points[i];
@@ -321,8 +331,9 @@ export function mountAreas(form,blocks,showNames=true,offline=false){
   });
   for(const type of ['pointercancel','lostpointercapture','pointerup'])stage.addEventListener(type,e=>{
     if(drag?.id!==e.pointerId)return;
-    const {x,y,i,rect,marker,moved,badge}=drag;
+    const {x,y,i,rect,marker,moved,badge,lamp}=drag;
     drag=null;
+    if(lamp)return lamps.drop(lamp,type!=='pointerup');
     if(type!=='pointerup'){
       if((i>=0||badge)&&moved)action('undo');
       return;
@@ -335,6 +346,12 @@ export function mountAreas(form,blocks,showNames=true,offline=false){
     if(drag||locked())return;
     const vec={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
     if(!vec)return;
+    if(lamps&&e.target.hasAttribute('data-lamp')){
+      e.preventDefault();
+      const rect=plane.getBoundingClientRect(),step=e.shiftKey?10:1;
+      lamps.nudge(e.target,vec[0]*step/rect.width,vec[1]*step/rect.height);
+      return;
+    }
     if(labels&&e.target.hasAttribute('data-label')){
       e.preventDefault();
       const b=e.target.getBoundingClientRect(),rect=plane.getBoundingClientRect(),step=e.shiftKey?10:1;
@@ -357,6 +374,7 @@ export function mountAreas(form,blocks,showNames=true,offline=false){
     // Pointer gestures are already handled. A touch can also generate a
     // click on the newly inserted corner after pointer capture is released.
     if(e.detail||e.pointerType)return;
+    if(lamps)return lamps.pick(b.closest('[data-lamp]'));
     if(b.hasAttribute('data-label')&&labels)selectLabel(Number(b.dataset.label));
     else if(b.hasAttribute('data-marker')&&!edit&&!labels)select(Number(b.dataset.marker));
     else if(b.hasAttribute('data-corner')&&edit&&edit.selected!==Number(b.dataset.corner)){
@@ -374,10 +392,11 @@ export function mountAreas(form,blocks,showNames=true,offline=false){
       const draft=houses.find(h=>h.id===block.id);
       if(!draft)return block;
       return {...block,floors:block.floors.map((f,n)=>({...f,rooms:f.rooms.map((r,i)=>{
-        const {area,label}=draft.floors[n].rooms[i];
+        const {area,label,lamps}=draft.floors[n].rooms[i];
         const result={...r};
         if(area)result.area=area;else delete result.area;
         if(label)result.label=label;else delete result.label;
+        if(lamps?.length)result.lamps=lamps;else delete result.lamps;
         return result;
       })}))};
     });
