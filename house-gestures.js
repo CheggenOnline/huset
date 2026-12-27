@@ -1,4 +1,4 @@
-import {consumeRelease} from './hold.js?v=20';
+import {consumeRelease} from './hold.js?v=21';
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 export const homeCamera=()=>({zoom:1,x:0,y:0});
 export const orientation={yaw:-.28,tilt:1.08};

@@ -1,7 +1,7 @@
 import {icon} from './icons.js';
 import {floorOrder,placeLabels} from './house-labels.js?v=20';
-import {createScene,editingWalls} from './house-scene.js?v=20';
-import {previewPins} from './house-view.js?v=20';
+import {createScene,editingWalls} from './house-scene.js?v=21';
+import {previewPins} from './house-view.js?v=21';
 import {maxCorners,boundaryError} from './room-areas.js?v=19';
 import {snapTargets,snapTo,unit} from './room-snap.js?v=20';
 

@@ -59,6 +59,8 @@ I **Kart** og **Rom** kan du sveipe mot venstre for neste etasje og mot høyre f
 - **Rom** viser temperatur, luftfuktighet og antall tente lys for hvert rom i valgt etasje. Trykk på en rad for å åpne rommet.
 - **3D** åpner automatisk i fullskjerm og viser etasjene over hverandre. Trykk på krysset øverst til høyre for å gå tilbake til dashboardet. Varme, gule områder og gule punkter viser hvor det er lys på. Dra sidelengs for å rotere og opp eller ned for å endre vinkelen. Bruk to fingre, musehjulet eller pluss og minus for å zoome. Når du har zoomet inn, kan du dra for å flytte huset og bruke pilene for å rotere. Trykk på zoomtallet for å tilbakestille visningen. Trykk på et rompunkt for å gå over til kartet med rommet markert.
 
+I **Etasjer**, **Kart** og **3D** følger gløden i hvert rom andelen lys som er på i sonen. To av fire tente lys gir halv glød. Alle lys teller likt uansett dimmenivå. Lys med ukjent status inngår i totalen, men gir ingen glød.
+
 I **Rom** betyr en strek at en måling mangler. I **Etasjer** betyr en strek i lyskolonnen at ingen lys er koblet til etasjen. Et spørsmålstegn ved en lyspære betyr at lysstatusen er ukjent. Et plusstegn etter antallet betyr at noen lys mangler status. Hvert lys telles én gang i hustotalen, også når samme sone er markert flere steder.
 
 Huset bruker sone-ID-en og tar med enheter som ligger direkte i den valgte sonen. Underliggende rom velges separat. Begge telefonene følger endringer ved neste statusoppdatering, også når en sone har fått nytt navn. Navnet på kartet kan du velge selv. Du kan koble til et tomt rom før du setter inn enhetene.
@@ -103,7 +105,7 @@ Dimming bruker alltid lysenes dimmere. Hvis Homey avviser en valgt Mood, gir Hus
 
 ### Hold inne en enhet
 
-Hold inne en enhetsflis i omtrent et halvt sekund for å åpne detaljene midt på skjermen. Med tastatur kan du bruke **Skift + Enter**. Du kan se målinger, dimme lys og bruke knappene som er tilgjengelige for enheten. Et kort trykk fungerer som før.
+Hold inne en enhetsflis i omtrent et halvt sekund for å åpne detaljene midt på skjermen. Med tastatur kan du bruke **Skift + Enter**. Du kan se målinger, dimme lys og bruke knappene som er tilgjengelige for enheten. Et kort trykk fungerer som før. Tekstmarkering er slått av på dashboardet og i dette detaljvinduet. Du kan fortsatt kopiere og lime inn tekst i innstillingene.
 
 For Apple TV legger du til selve Apple TV-en under **Rediger oppsett → Rediger** på en enhetsseksjon. Med [Apple TV & HomePod](https://homey.app/no-no/app/com.basmilius.apple/) kan kortet vise tittel, app, omslag og avspillingsstatus. Hvilke felt som vises, avhenger av hva strømmetjenesten og Homey deler. Omslaget hentes fra Homey. Når enheten spiller og støtter pause, sender **Pause** en egen pausekommando til den valgte enheten. Det krever rett til å styre enheter. Avspillingsinformasjon lagres ikke i det delte oppsettet.
 

@@ -1,9 +1,9 @@
 import {icon as i, roomIcon} from './icons.js';
 import {demoCatalog,houseCatalog,liveHouse} from './house-model.js?v=20';
 import {mountEditor as mountHouse} from './house-editor.js?v=20';
-import {mountAreas} from './room-editor.js?v=20';
-import {bindDeviceHold} from './hold.js?v=20';
-import * as house from './house-view.js?v=20';
+import {mountAreas} from './room-editor.js?v=21';
+import {bindDeviceHold} from './hold.js?v=21';
+import * as house from './house-view.js?v=21';
 import * as sections from './sections.js?v=20';
 import {mountZoneMoods} from './zone-moods.js?v=14';
 import * as homey from './homey.js?v=20';

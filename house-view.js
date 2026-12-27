@@ -1,7 +1,7 @@
 import {icon,roomIcon} from './icons.js';
-import {createScene,prepareTexture,paint,drawMini} from './house-scene.js?v=20';
+import {createScene,prepareTexture,paint,drawMini} from './house-scene.js?v=21';
 import {roomStats,lightsFor,rangeOf,sortedFloors,floorOrder,placeLabels} from './house-labels.js?v=20';
-import {bindGestures,homeCamera,orientation} from './house-gestures.js?v=20';
+import {bindGestures,homeCamera,orientation} from './house-gestures.js?v=21';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fit=(n,min,max)=>Math.max(min,Math.min(n,max));

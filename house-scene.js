@@ -136,11 +136,12 @@ export function createScene(floor){
 // animation frame. Its area is constrained by the same walls as hit testing.
 export function prepareTexture(model,rooms,stats,metric='lights'){
   const {zone,cols,rows}=model.areas;
-  const key=metric+stats.map(s=>metric==='lights'?s.lights.on+':'+s.lights.unknown:s[metric]+':'+s.unit).join(',');
+  const glow=metric==='lights'?stats.map(({lights})=>lights.total?lights.on/lights.total:0):null;
+  const key=metric+':'+(glow??stats.map(s=>s[metric]+':'+s.unit)).join(',');
   if(model.key===key)return;
   const ctx=surface(cols,rows),image=ctx.createImageData(cols,rows),data=image.data;
   const colors=stats.map(s=>{
-    if(metric==='lights')return s.lights.on?[154,99,44]:[38,57,78];
+    if(glow)return [38,57,78];
     let v=s[metric];
     if(v==null)return [38,57,78];
     if(metric==='temp'&&s.unit==='°F')v=(v-32)*5/9;
@@ -148,13 +149,17 @@ export function prepareTexture(model,rooms,stats,metric='lights'){
     return metric==='temp'?[43+130*t,88+14*t,143-88*t]:[56-26*t,69+51*t,85+79*t];
   });
   for(let i=0;i<zone.length;i++){
-    const n=zone[i],r=rooms[n],s=stats[n];
+    const n=zone[i],r=rooms[n],strength=glow?.[n];
     let [red,green,blue]=colors[n]||[36,53,72];
-    if(r&&metric==='lights'&&s.lights.on){
+    if(r&&strength){
       const dx=(i%cols-r.x*cols),dy=Math.floor(i/cols)-r.y*rows;
       const d=(dx*dx+dy*dy)/Math.max(rows,cols)**2;
       const beam=Math.exp(-d*32);
-      red+=110*beam;green+=102*beam;blue+=64*beam;
+      // Blend both the warm room tint and the hotspot, preserving the
+      // original colours at zero and full light.
+      red=mix(red,Math.min(255,154+110*beam),strength);
+      green=mix(green,99+102*beam,strength);
+      blue=mix(blue,44+64*beam,strength);
     }
     const k=i*4;
     data[k]=red;data[k+1]=green;data[k+2]=blue;data[k+3]=255;

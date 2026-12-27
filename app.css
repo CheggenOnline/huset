@@ -1039,8 +1039,11 @@ dialog:has(.enlarged[data-view="3d"]) .sheetBody{padding:0 5px 5px;min-height:0;
   #areaForm select{padding-inline:6px}
 }
 
-/* Device details opened directly from a tile stay centred on iPhone. */
-.devices .tile,.devices .tile *{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+/* A long press can land on the dashboard or on the newly opened details.
+   Keep text entry and the other settings sheets outside these rules. */
+main.wrap,main.wrap *,dialog:has(#deviceQuick),dialog:has(#deviceQuick) *{
+  -webkit-touch-callout:none;-webkit-user-select:none;user-select:none;
+}
 .devices .tile:disabled,.devices .tile .switch:disabled{pointer-events:auto}
 dialog:has(#deviceQuick){
   margin:auto;width:min(390px,calc(100vw - 36px));border:1px solid #acc6e838;

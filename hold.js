@@ -49,7 +49,20 @@ export function bindDeviceHold(root,open){
   document.addEventListener('visibilitychange',cancel);
   window.addEventListener('blur',cancel);
   window.addEventListener('scroll',cancel,{passive:true});
-  root.addEventListener('contextmenu',e=>{if(e.target.closest(selector))e.preventDefault()});
+  // The sheet can open under the finger before iOS starts selecting text.
+  // Cover both targets without cancelling touchstart, so the page can scroll.
+  function deviceText(node){
+    const el=node?.nodeType===Node.TEXT_NODE?node.parentElement:node;
+    return el?.closest?.('[data-section="devices"],dialog:has(#deviceQuick)')&&
+      !el.closest('input,textarea,select,[contenteditable]');
+  }
+  for(const type of ['selectstart','contextmenu'])document.addEventListener(type,e=>{
+    if(deviceText(e.target))e.preventDefault();
+  },true);
+  document.addEventListener('selectionchange',()=>{
+    const s=document.getSelection();
+    if(s&&!s.isCollapsed&&(deviceText(s.anchorNode)||deviceText(s.focusNode)))s.removeAllRanges();
+  });
   root.addEventListener('keydown',e=>{
     const tile=e.target.closest(selector);
     if(tile&&e.shiftKey&&e.key==='Enter'){
