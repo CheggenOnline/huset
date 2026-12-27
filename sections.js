@@ -1,5 +1,5 @@
 import {icon} from './icons.js';
-import {appearance,shortcut,moodTones,sectionNames,tileSizes,sizesFor,sizeFor} from './homey.js?v=17';
+import {appearance,shortcut,moodTones,sectionNames,tileSizes,sizesFor,sizeFor} from './homey.js?v=18';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 export const names=sectionNames;
@@ -45,7 +45,7 @@ export function tonePicker(current){
     '<label title="'+label+'"><input type="radio" name="tone" value="'+tone+'" '+(current===tone?'checked':'')+' aria-label="'+label+'"><span>'+moodDot(tone)+'</span></label>').join('')+'</div></fieldset>';
 }
 export function appearanceForm(board){
-  const {compact,headings,welcome}=appearance(board.appearance);
+  const {compact,headings,welcome,mapRoomNames}=appearance(board.appearance);
   const choice=(value,label,active,visual)=>'<label class="styleOption">'+
     '<input type="radio" name="style" value="'+value+'" '+(active?'checked':'')+'>'+
     '<span class="stylePreview" aria-hidden="true">'+visual+'</span>'+
@@ -57,7 +57,9 @@ export function appearanceForm(board){
     '</div></fieldset><div class="menugroup"><label class="headingOption"><span>Vis overskrifter<small>Navn på seksjonene i dashboardet</small></span>'+
     '<input type="checkbox" role="switch" aria-label="Vis overskrifter" name="headings" '+(headings?'checked':'')+'></label>'+
     '<label class="headingOption"><span>Vis velkomstseksjon<small>Hilsen, værvarsel og dato</small></span>'+
-    '<input type="checkbox" role="switch" aria-label="Vis velkomstseksjon" name="welcome" '+(welcome?'checked':'')+'></label></div>'+
+    '<input type="checkbox" role="switch" aria-label="Vis velkomstseksjon" name="welcome" '+(welcome?'checked':'')+'></label>'+
+    '<label class="headingOption"><span>Vis romnavn på kartet<small>Slå av for å vise bare temperatur og lys</small></span>'+
+    '<input type="checkbox" role="switch" aria-label="Vis romnavn på kartet" name="mapRoomNames" '+(mapRoomNames?'checked':'')+'></label></div>'+
     '<p class="hint">Velg en annen flisstørrelse for den enkelte seksjonen under «Rediger oppsett». Valgene gjelder begge telefonene.</p><button type="submit" class="primary">Lagre utseende</button></form>';
 }
 function itemSymbol(t){

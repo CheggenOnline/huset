@@ -637,7 +637,7 @@ legend{padding:0 0 7px}
 .classicSample i{position:absolute;right:10px;top:14px;width:34px;height:20px;border-radius:12px;background:#5298fa}
 .classicSample i:after{content:"";background:white;width:16px;height:16px;border-radius:50%;position:absolute;top:2px;right:2px}
 .headingOption{cursor:pointer;gap:14px;padding:14px 15px;line-height:1.3;font-weight:570}
-.zoneSetting .headingOption input{flex-shrink:0}
+.headingOption input{flex-shrink:0}
 .zoneMood+.zoneMood{border-top:1px solid var(--line)}
 .zoneMood summary{display:flex;align-items:center;gap:12px;padding:13px;list-style:none}
 .zoneMood summary::-webkit-details-marker{display:none}
@@ -812,6 +812,8 @@ legend{padding:0 0 7px}
 .zonePin,.layerName{position:absolute;line-height:1.12;letter-spacing:-.018em;min-width:0;min-height:0}
 .zonePin{flex-direction:column;color:#f6fbff;height:43px;gap:3px;background:#16283fd9;border:1px solid #b1d9ff24;border-radius:11px;padding:3px 4px;box-shadow:0 2px 6px #0a152534;backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px)}
 .zonePin.glowing{background:#342c21e8;border-color:#ffd4817a}
+.zonePin.valuesOnly{height:36px}
+.zonePin.valuesOnly .pinAlert:only-child{position:static}
 .pinName{max-width:100%;font-size:.79rem;font-weight:560;overflow:hidden}
 .pinFacts{font-size:.88rem;font-weight:660;justify-content:center;gap:6px;white-space:nowrap;max-width:100%}
 .lampTally{font-size:.81rem;gap:1px;color:#abc3de;font-weight:560}

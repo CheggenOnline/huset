@@ -17,7 +17,7 @@ export function resetViews(){
   for(const stop of mounted.values())stop();
   mounted.clear();views.clear();
 }
-export function mountViews(blocks,offline=false,zoneMoods=[]){
+export function mountViews(blocks,offline=false,zoneMoods=[],mapRoomNames=true){
   const active=new Map(blocks.filter(b=>b.floors?.length).map(b=>[b.id,b]));
   for(const stop of mounted.values())stop();
   mounted.clear();
@@ -36,7 +36,7 @@ export function mountViews(blocks,offline=false,zoneMoods=[]){
       view.mode=view.returnMode||'floors';
       view.camera=homeCamera();
     }
-    mounted.set(root,attach(root,block,view,offline,zoneMoods));
+    mounted.set(root,attach(root,block,view,offline,zoneMoods,mapRoomNames));
   }
 }
 
@@ -134,6 +134,7 @@ function overview(items,offline){
 function pin(s,item,i,space){
   const title=esc(s.name),temp=Number.isFinite(s.temp)?s.degrees:'';
   const facts=(temp?'<span>'+temp+'</span>':'')+bulb(s.lights);
+  if(!item.showNames&&!facts&&!s.alert)return '';
   const lights=item.rooms[i].lights||[];
   const switches=lights.filter(l=>l.writable);
   const known=switches.length?switches:lights.filter(l=>typeof l.on==='boolean');
@@ -145,10 +146,10 @@ function pin(s,item,i,space){
   const summary=esc([s.name,temp,s.lights.text,s.alert,action,canDim?'Hold inne for å dimme':''].filter(Boolean).join(', '));
   const control='data-do="roomPower" aria-label="'+summary+'"'+(canDim?' aria-keyshortcuts="Shift+Enter"':'')+
     (!canSwitch&&!canDim?' aria-disabled="true"':'');
-  return '<button type="button" class="zonePin'+(s.lights.on?' glowing':s.lights.unknown?' uncertain':'')+
-    '" data-room-index="'+i+'" data-level="'+item.index+'" title="'+title+'" '+
+  return '<button type="button" class="zonePin'+(item.showNames?'':' valuesOnly')+(s.lights.on?' glowing':s.lights.unknown?' uncertain':'')+
+    '" data-room-index="'+i+'" data-level="'+item.index+'" '+(item.showNames?'title="'+title+'" ':'')+
     (space?'aria-label="Vis '+title+' på kartet for '+esc(item.name)+', '+esc(s.lights.text)+'"':control)+'>'+
-    '<span class="pinName">'+title+'</span>'+
+    (item.showNames?'<span class="pinName">'+title+'</span>':'')+
     (space||!facts?'':'<span class="pinFacts">'+facts+'</span>')+
     (s.alert&&!space?'<span class="pinAlert" title="'+esc(s.alert)+'">'+icon('warn',13)+'</span>':'')+'</button>';
 }
@@ -207,7 +208,7 @@ function floorPager(track,index,count,drawPage,select){
   return {move,finish,reset,get settling(){return !!slide}};
 }
 
-function attach(root,block,state,offline,zoneMoods){
+function attach(root,block,state,offline,zoneMoods,mapRoomNames){
   const large=root.classList.contains('enlarged'),floors=block.floors,order=floorOrder(floors);
   if(!large&&state.mode==='map')state.camera=homeCamera();
   const size=large?'expanded':root.closest('[data-size]')?.dataset.size||'standard';
@@ -222,7 +223,7 @@ function attach(root,block,state,offline,zoneMoods){
   const itemsFor=index=>{
     const f=floors[index];
     const stats=f.rooms.map(r=>roomStats(r,offline));
-    const item={index,name:f.name,rooms:f.rooms,stats,offline,zoneMoods};
+    const item={index,name:f.name,rooms:f.rooms,stats,offline,zoneMoods,showNames:stacked()||mapRoomNames};
     if(state.mode==='list')return item;
     const {w,h,ink}=f.plan,coords=f.rooms.map(r=>r.x+','+r.y).join(';');
     let entry=state.scenes[index];
@@ -295,7 +296,8 @@ function attach(root,block,state,offline,zoneMoods){
         title.hidden=top+24>height||slot+span<26;
         if(!title.hidden)boxes.push({t:top,l:left,w:item.titleWidth,h:25});
       }
-      const points=anchors.map(([x,y],i)=>({x,y,i,w:item.widths[i],h:space?24:43,owns:(u,v)=>layer.hit(u,v)===i}));
+      const h=space?24:item.showNames?43:36;
+      const points=anchors.flatMap(([x,y],i)=>pins[i]?[{x,y,i,w:item.widths[i],h,owns:(u,v)=>layer.hit(u,v)===i}]:[]);
       const places=placeLabels(points,width,height,slot+1,slot+span-1,space,boxes);
       const visible=new Set();
       for(const mark of places){
@@ -416,11 +418,13 @@ function attach(root,block,state,offline,zoneMoods){
       item.group=page.querySelector('.levelMarkers[data-level="'+item.index+'"]');
       item.title=item.group.querySelector('.layerName');
       item.titleWidth=item.title?.offsetWidth;
-      item.pins=Array.from(item.group.querySelectorAll('.zonePin'));
+      // A room without readings may have no pin. Keep the original room indices.
+      item.pins=[];
+      for(const pin of item.group.querySelectorAll('.zonePin'))item.pins[Number(pin.dataset.roomIndex)]=pin;
       item.widths=item.stats.map(s=>{
-        const name=Math.ceil(ctx.measureText(s.name).width)+(space?26:14);
+        const name=item.showNames?Math.ceil(ctx.measureText(s.name).width)+(space?26:14):0;
         const facts=Math.ceil(ctx.measureText(Number.isFinite(s.temp)?s.degrees:'').width)+(s.lights.total?43:14);
-        return space?fit(name,47,large?155:110):fit(Math.max(name,facts),55,large?170:120);
+        return space?fit(name,47,large?155:110):fit(Math.max(name,facts),item.showNames?55:44,large?170:120);
       });
     }
   }
@@ -462,7 +466,7 @@ function attach(root,block,state,offline,zoneMoods){
       root.innerHTML=header+overview(items,offline);
       observer.observe(root);schedule();return;
     }
-    const hint=space?'Dra for å rotere, knip for å zoome. Velg et rom for å åpne etasjekartet.':'Trykk på romnavnet for å slå lyset av eller på. Hold inne for å dimme.';
+    const hint=space?'Dra for å rotere, knip for å zoome. Velg et rom for å åpne etasjekartet.':'Trykk på rommarkøren for å slå lyset av eller på. Hold inne for å dimme.';
     const scene=
       '<div class="planStage" role="group" aria-label="'+hint+'"'+(space||large?' tabindex="0"':'')+'>'+
       '<canvas aria-hidden="true"></canvas>'+items.map(t=>labels(t,space)).join('')+'</div>';

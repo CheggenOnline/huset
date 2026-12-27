@@ -14,7 +14,8 @@ export function sectionOrder(input){
   return [...new Set([...sections,...sectionIds])];
 }
 export function appearance(input){
-  return {compact:input?.compact===true,headings:input?.headings!==false,welcome:input?.welcome!==false};
+  return {compact:input?.compact===true,headings:input?.headings!==false,welcome:input?.welcome!==false,
+    mapRoomNames:input?.mapRoomNames!==false};
 }
 export const scenes = ['sunrise','home','away','movie','moon','sun','play','bulb','coffee','speaker','tv','power'];
 export const deviceIcons = Object.keys(symbolNames).slice(0,13);

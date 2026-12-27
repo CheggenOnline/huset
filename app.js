@@ -1,14 +1,14 @@
 import {icon as i, roomIcon} from './icons.js';
 import {demoCatalog,houseCatalog,liveHouse} from './house-model.js?v=14';
 import {mountEditor as mountHouse} from './house-editor.js?v=12';
-import * as house from './house-view.js?v=17';
-import * as sections from './sections.js?v=17';
+import * as house from './house-view.js?v=18';
+import * as sections from './sections.js?v=18';
 import {mountZoneMoods} from './zone-moods.js?v=14';
-import * as homey from './homey.js?v=17';
+import * as homey from './homey.js?v=18';
 import * as music from './music.js?v=15';
 import {mountSpeakerLevels} from './speaker-levels.js?v=15';
 import {updateWeather,weatherDetails} from './weather.js?v=14';
-import {lamp,shortcut,check,symbolNames,deviceIcons,scenes} from './homey.js?v=17';
+import {lamp,shortcut,check,symbolNames,deviceIcons,scenes} from './homey.js?v=18';
 import {installed,memorable,recall,remember,forget,getDemo,storeDemo,demo,runDemo} from './phone.js?v=11';
 
 const $=s=>document.querySelector(s);
@@ -65,6 +65,9 @@ function error(message){
   if(dialog.open&&where){where.textContent=message;where.hidden=false;where.scrollIntoView({block:'nearest'})}
   else toast(message);
 }
+function mountHouseViews(){
+  house.mountViews(board.blocks,!!issue,board.zoneMoods,homey.appearance(board.appearance).mapRoomNames);
+}
 function close(){
   dimRoom=null;
   if((screen==='houseRoom'||screen==='roomDimmer')&&target==='houseFull'&&formRev===board.rev&&blockFor()?.floors?.length)return openFullPlan();
@@ -79,7 +82,7 @@ function close(){
   if($('#toast')?.parentElement===dialog)document.body.append($('#toast'));
   dialog.close();dialog.innerHTML='';screen='';target='';pending=null;order=null;picker=null;editBack='';confirmAction=null;musicDraft=null;
   document.documentElement.classList.remove('modal');
-  if(wasLarge)house.mountViews(board.blocks,!!issue,board.zoneMoods);
+  if(wasLarge)mountHouseViews();
 }
 function sheet(key,title,body,back='',id=''){
   speakerDraft?.levels.destroy();
@@ -201,7 +204,7 @@ function render(){
   $('#content').innerHTML=(blocks||empty)+(profile?'':'<footer><span>Demomodus</span>'+button('connect','Koble til Homey','link')+'</footer>');
   if(screen==='houseFull'&&!blockFor()?.floors?.length)close();
   if((screen==='houseRoom'||screen==='roomDimmer')&&(formRev!==board.rev||!blockFor()?.floors?.length))close();
-  house.mountViews(board.blocks,!!issue,board.zoneMoods);
+  mountHouseViews();
   if(screen==='houseRoom')refreshRoom();
   syncVolume();
   music.paintCovers(profile,board.blocks);
@@ -1025,7 +1028,8 @@ async function submitForm(form){
       close();toast('Lys per sone er lagret');return;
     }
     case 'appearanceForm':{
-      const appearance={compact:data.get('style')==='compact',headings:data.has('headings'),welcome:data.has('welcome')};
+      const appearance={compact:data.get('style')==='compact',headings:data.has('headings'),welcome:data.has('welcome'),
+        mapRoomNames:data.has('mapRoomNames')};
       await saveBoard({...board,appearance});close();toast('Utseende lagret');return;
     }
     case 'renameForm':{
@@ -1039,14 +1043,14 @@ function openFullPlan(){
   const block=blockFor();
   check(block?.floors?.length,'Åpne husoversikten på nytt.');
   sheet('houseFull',block.name,'<div class="houseView enlarged" data-block="'+block.id+'"></div>');
-  house.mountViews(board.blocks,!!issue,board.zoneMoods);
+  mountHouseViews();
 }
 function openRoom(back){
   const room=house.roomDetails(blockFor(),!!issue);
   check(room,'Velg rommet på nytt.');
   const body='<div class="roomStats" data-block="'+activeId+'"'+(back==='houseFull'?' data-enlarged':'')+'>'+room.html+'</div>';
   sheet('houseRoom',room.name,body,'',back);
-  house.mountViews(board.blocks,!!issue,board.zoneMoods);
+  mountHouseViews();
 }
 function refreshRoom(){
   const room=house.roomDetails(blockFor(),!!issue);

@@ -54,7 +54,7 @@ Enhetsseksjoner har **Vis sonefilter** under **Rediger oppsett → Rediger**. Sl
 
 I **Kart** og **Rom** kan du sveipe mot venstre for neste etasje og mot høyre for forrige. Etasjen følger fingeren mens du drar. Rekkefølgen følger etasjevelgeren øverst til venstre. Kjeller ligger til venstre for 1. etasje. Dra mot høyre fra 1. etasje for å se kjelleren. Ved 1× tar kartet bare imot sideveis sveip. Begynn utenfor kartet for å rulle på dashboardet eller trekke ned for å oppdatere. På et innzoomet kart flytter du tegningen ved å dra. Trykk på zoomtallet for å gå tilbake til 1×.
 
-- **Kart** viser romnavn, temperatur når den finnes og antall tente lys i rommet. Trykk på romnavnet for å slå lyset av eller på. Hold inne for å få opp lysstyrken, eller bruk Skift + Enter på tastaturet. Dra glidebryteren og slipp for å sette samme nivå på de dimbare lysene.
+- **Kart** viser romnavn, temperatur når den finnes og antall tente lys i rommet. Trykk på markøren i rommet for å slå lyset av eller på. Hold inne for å få opp lysstyrken, eller bruk Skift + Enter på tastaturet. Dra glidebryteren og slipp for å sette samme nivå på de dimbare lysene.
 - **Etasjer** er startfanen. Miniatyrbildene viser hvor lyset er på. På hver rad står temperaturen til venstre for antall tente lys av totalt antall lys. Har rommene ulik temperatur, vises laveste og høyeste verdi. Feltet er tomt hvis temperaturen mangler. Trykk på en etasje for å åpne kartet.
 - **Rom** viser temperatur, luftfuktighet og antall tente lys for hvert rom i valgt etasje. Trykk på en rad for å åpne rommet.
 - **3D** åpner automatisk i fullskjerm og viser etasjene over hverandre. Trykk på krysset øverst til høyre for å gå tilbake til dashboardet. Varme, gule områder og gule punkter viser hvor det er lys på. Dra sidelengs for å rotere og opp eller ned for å endre vinkelen. Bruk to fingre, musehjulet eller pluss og minus for å zoome. Når du har zoomet inn, kan du dra for å flytte huset og bruke pilene for å rotere. Trykk på zoomtallet for å tilbakestille visningen. Trykk på et rompunkt for å gå over til kartet med rommet markert.
@@ -75,7 +75,7 @@ Fjern adresse og annen privat tekst før opplasting. Huset behandler bildet i ne
 
 Åpne **Innstillinger → Lys per sone** som administrator. Velg en sone og angi en Homey Mood for **Lys på**, **Lys av** eller begge. Moods i sonen vises først. Velger du en Mood fra en annen sone, vil Homey styre enhetene som inngår i den stemningen. En Mood trenger ingen egen flis på dashboardet. Velg **Lagre valg** for å dele oppsettet med begge telefonene.
 
-Når minst ett av de styrbare lysene i rommet er på, bruker et trykk på romnavnet i Kart valget for **Lys av**. Ellers brukes **Lys på**. Velg **Styr lys direkte** for å slå alle styrbare lys i rommet av eller på i stedet. Dette er standardvalget for begge retninger. Huset trenger kjent lysstatus for å avgjøre hvilken handling som passer.
+Når minst ett av de styrbare lysene i rommet er på, bruker et trykk på markøren i Kart valget for **Lys av**. Ellers brukes **Lys på**. Velg **Styr lys direkte** for å slå alle styrbare lys i rommet av eller på i stedet. Dette er standardvalget for begge retninger. Huset trenger kjent lysstatus for å avgjøre hvilken handling som passer.
 
 Dimming bruker alltid lysenes dimmere. Hvis Homey avviser en valgt Mood, gir Huset beskjed. Du kan velge en annen Mood eller gå tilbake til direkte styring i menyen.
 
@@ -88,6 +88,8 @@ Dimming bruker alltid lysenes dimmere. Hvis Homey avviser en valgt Mood, gir Hus
 Velg **Rediger** på en enhetsseksjon under **Rediger oppsett**, søk etter knappens navn og velg **Lagre valg**. En trykknapp har ingen av/på-status. Ett trykk sender én aktivering til Homey i alle størrelser. Du kan slå på **Be om bekreftelse før bruk** med blyanten i enhetslisten. Huset viser knapper som Homey lar deg aktivere og som har en entydig knappfunksjon.
 
 ## Appearance
+
+**Vis romnavn på kartet** er på som standard. Slå av bryteren og velg **Lagre utseende** for å vise bare temperatur og lys i **Kart** på begge telefonene. Varselsymboler vises fortsatt. Du kan trykke på verdiene for å styre lyset. **Rom** og **3D** beholder romnavnene.
 
 Velg **Innstillinger → Appearance** for å endre standardvalget for enhetsseksjoner uten egen størrelse. Standardflisene viser rom, status og en egen bryter. Trykk på resten av flisen for å se detaljer. Velger du **Kompakt**, slår ett trykk på flisen enheten av eller på. Fargen viser status, og sensorer viser måleverdien. Bruk romfilteret til å skille mellom like navn. Under **Enhetsdetaljer** kan du justere dimbare lys uansett flisstørrelse.
 
