@@ -1,14 +1,14 @@
 import {icon as i, roomIcon} from './icons.js';
 import {demoCatalog,houseCatalog,liveHouse} from './house-model.js?v=14';
 import {mountEditor as mountHouse} from './house-editor.js?v=12';
-import * as house from './house-view.js?v=16';
-import * as sections from './sections.js?v=14';
+import * as house from './house-view.js?v=17';
+import * as sections from './sections.js?v=17';
 import {mountZoneMoods} from './zone-moods.js?v=14';
-import * as homey from './homey.js?v=15';
+import * as homey from './homey.js?v=17';
 import * as music from './music.js?v=15';
 import {mountSpeakerLevels} from './speaker-levels.js?v=15';
 import {updateWeather,weatherDetails} from './weather.js?v=14';
-import {lamp,shortcut,check,symbolNames,deviceIcons,scenes} from './homey.js?v=15';
+import {lamp,shortcut,check,symbolNames,deviceIcons,scenes} from './homey.js?v=17';
 import {installed,memorable,recall,remember,forget,getDemo,storeDemo,demo,runDemo} from './phone.js?v=11';
 
 const $=s=>document.querySelector(s);
@@ -166,7 +166,7 @@ function sceneButton(t){
 function dashboardSection(b,style){
   const {id,type:key,items}=b;
   if(key==='music')return music.player(b,style.headings,!!issue,lastLists.get(id));
-  const size=homey.sizeFor(b,style),compact=size==='compact';
+  const size=homey.sizeFor(b,style),compact=size==='compact'||size==='mini';
   if(key==='house'?!b.floors.length:!items.length)return '';
   const title=esc(b.name);
   const heading=style.headings?'<h2>'+title+'</h2>':'';
@@ -1225,8 +1225,8 @@ dialog.addEventListener('change',e=>{
   if(screen==='list'&&e.target.name==='showZoneFilter'){picker.showZoneFilter=e.target.checked;countPicked()}
   if(screen==='addSection'&&e.target.name==='type'){
     $('#sectionForm .zoneSetting').hidden=e.target.value!=='devices';
-    const auto=$('#sectionForm [name=size] option[value=""]');
-    auto.textContent=e.target.value==='devices'?'Følg standardvalget':'Automatisk (standard)';
+    const size=$('#sectionForm [name=size]');
+    size.innerHTML=sections.sizeOptions(e.target.value,size.value,true);
   }
   if(screen==='speakers'&&e.target.name==='mainOutput')perform(()=>changePrimary(e.target.value));
 });

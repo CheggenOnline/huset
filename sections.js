@@ -1,5 +1,5 @@
 import {icon} from './icons.js';
-import {appearance,shortcut,moodTones,sectionNames,tileSizes,sizeFor} from './homey.js?v=14';
+import {appearance,shortcut,moodTones,sectionNames,tileSizes,sizesFor,sizeFor} from './homey.js?v=17';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 export const names=sectionNames;
@@ -11,11 +11,16 @@ export function newForm(){
     '</fieldset><label class="field">Navn på seksjonen<input name="name" type="text" required maxlength="40" placeholder="For eksempel Stue"></label>'+
     sizeField({})+zoneFilterField({type:'devices'})+'<button type="submit" class="primary">Legg til seksjon</button></form>';
 }
+export function sizeOptions(type,size,creating=false){
+  const sizes=sizesFor(type);
+  const auto=type==='devices'?'Følg standardvalget':creating?'Automatisk (standard)':'';
+  const choices=auto?{'':auto,...sizes}:sizes;
+  const current=Object.hasOwn(choices,size)?size:auto?'':'standard';
+  return Object.entries(choices).map(([k,v])=>
+    '<option value="'+k+'" '+(k===current?'selected':'')+'>'+v+'</option>').join('');
+}
 export function sizeField(block){
-  const choices={...((!block.type||block.type==='devices')?{'':'Følg standardvalget'}:{}),...tileSizes};
-  const current=block.size||(Object.hasOwn(choices,'')?'':'standard');
-  return '<label class="field sizeField">Flisstørrelse<select name="size">'+Object.entries(choices).map(([k,v])=>
-    '<option value="'+k+'" '+(k===current?'selected':'')+'>'+v+'</option>').join('')+'</select></label>';
+  return '<label class="field sizeField">Flisstørrelse<select name="size">'+sizeOptions(block.type||'devices',block.size)+'</select></label>';
 }
 export function zoneFilterField(block){
   if(block.type!=='devices')return '';

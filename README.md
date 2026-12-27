@@ -40,6 +40,8 @@ Tomme seksjoner vises bare under **Rediger oppsett**. Du kan fylle dem senere. T
 
 Velg **Flisstørrelse** når du lager eller redigerer en seksjon. **Kompakt**, **Standard** og **Stor** gjelder bare den blokken. For enheter kan du også velge **Følg standardvalget**, som følger **Appearance**. Store enhetsfliser bruker hele bredden på iPhone.
 
+Med **Mini** får du tre fliser i bredden i **Enheter**, **Flows** og **Moods**. Flisene viser bare ikon og navn. Trykk på en bryter for å slå den av eller på, eller på en sensor for å se målingen. Fargene på bryterne viser hvilke som er på.
+
 Enhetsseksjoner har **Vis sonefilter** under **Rediger oppsett → Rediger**. Slå av bryteren for å skjule raden med rom og vise alle enhetene i akkurat den seksjonen. Valget er på som standard og deles mellom telefonene.
 
 ## Oversikt hus
@@ -53,11 +55,11 @@ Enhetsseksjoner har **Vis sonefilter** under **Rediger oppsett → Rediger**. Sl
 I **Kart** og **Rom** kan du sveipe mot venstre for neste etasje og mot høyre for forrige. Etasjen følger fingeren mens du drar. Rekkefølgen følger etasjevelgeren øverst til venstre. Kjeller ligger til venstre for 1. etasje. Dra mot høyre fra 1. etasje for å se kjelleren. Ved 1× tar kartet bare imot sideveis sveip. Begynn utenfor kartet for å rulle på dashboardet eller trekke ned for å oppdatere. På et innzoomet kart flytter du tegningen ved å dra. Trykk på zoomtallet for å gå tilbake til 1×.
 
 - **Kart** viser romnavn, temperatur når den finnes og antall tente lys i rommet. Trykk på romnavnet for å slå lyset av eller på. Hold inne for å få opp lysstyrken, eller bruk Skift + Enter på tastaturet. Dra glidebryteren og slipp for å sette samme nivå på de dimbare lysene.
-- **Etasjer** viser alle planene med miniatyrbilder. Velg temperatur, luftfuktighet eller lys øverst til venstre. Trykk på en etasje for å åpne kartet.
+- **Etasjer** er startfanen. Miniatyrbildene viser hvor lyset er på. På hver rad står temperaturen til venstre for antall tente lys av totalt antall lys. Har rommene ulik temperatur, vises laveste og høyeste verdi. Feltet er tomt hvis temperaturen mangler. Trykk på en etasje for å åpne kartet.
 - **Rom** viser temperatur, luftfuktighet og antall tente lys for hvert rom i valgt etasje. Trykk på en rad for å åpne rommet.
 - **3D** åpner automatisk i fullskjerm og viser etasjene over hverandre. Trykk på krysset øverst til høyre for å gå tilbake til dashboardet. Varme, gule områder og gule punkter viser hvor det er lys på. Dra sidelengs for å rotere og opp eller ned for å endre vinkelen. Bruk to fingre, musehjulet eller pluss og minus for å zoome. Når du har zoomet inn, kan du dra for å flytte huset og bruke pilene for å rotere. Trykk på zoomtallet for å tilbakestille visningen. Trykk på et rompunkt for å gå over til kartet med rommet markert.
 
-I **Rom** og **Etasjer** betyr en strek at en måling mangler. Et spørsmålstegn ved en lyspære betyr at lysstatusen er ukjent. Et plusstegn etter antallet betyr at noen lys mangler status. Hvert lys telles én gang i hustotalen, også når samme sone er markert flere steder.
+I **Rom** betyr en strek at en måling mangler. I **Etasjer** betyr en strek i lyskolonnen at ingen lys er koblet til etasjen. Et spørsmålstegn ved en lyspære betyr at lysstatusen er ukjent. Et plusstegn etter antallet betyr at noen lys mangler status. Hvert lys telles én gang i hustotalen, også når samme sone er markert flere steder.
 
 Huset bruker sone-ID-en og tar med enheter som ligger direkte i den valgte sonen. Underliggende rom velges separat. Begge telefonene følger endringer ved neste statusoppdatering, også når en sone har fått nytt navn. Navnet på kartet kan du velge selv. Du kan koble til et tomt rom før du setter inn enhetene.
 

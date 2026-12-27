@@ -6,9 +6,8 @@ import {bindGestures,homeCamera,orientation} from './house-gestures.js?v=15';
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fit=(n,min,max)=>Math.max(min,Math.min(n,max));
 const modes=[['map','Kart','Etasjekart'],['floors','Etasjer','Alle etasjer'],['list','Rom','Romliste'],['3d','3D','Hele huset i 3D']];
-const metrics=[['temp','°C'],['humidity','Fukt'],['lights','Lys']];
 const reducedMotion=()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-const initial=()=>({mode:'map',floor:0,room:-1,metric:'temp',scenes:[],camera:homeCamera(),...orientation});
+const initial=()=>({mode:'floors',floor:0,room:-1,scenes:[],camera:homeCamera(),...orientation});
 const views=new Map(),mounted=new Map();
 const expand='<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></svg>';
 const select=(name,label,items,selected,order=items.map((_,i)=>i))=>'<select name="'+name+'" aria-label="'+label+'">'+
@@ -34,7 +33,7 @@ export function mountViews(blocks,offline=false,zoneMoods=[]){
     // 3D lives in the expanded view. Keep the dashboard where it was
     // unless the user navigated to a floor or another mode in that view.
     if(!large&&view.mode==='3d'){
-      view.mode=view.returnMode||'map';
+      view.mode=view.returnMode||'floors';
       view.camera=homeCamera();
     }
     mounted.set(root,attach(root,block,view,offline,zoneMoods));
@@ -79,13 +78,13 @@ function picker(name,label,choices,value,order){
   return '<label class="housePick"><span>'+esc(choices[value].name)+'</span>'+icon('down',15)+
     select(name,label,choices,value,order)+'</label>';
 }
-function bulb(lights){
+function bulb(lights,showTotal=false){
   if(!lights.total)return '';
   return '<span class="lampTally'+(lights.on?' lit':lights.unknown?' uncertain':'')+'" title="'+esc(lights.text)+'">'+
-    icon('bulb',14)+lights.count+'</span>';
+    icon('bulb',14)+lights.count+(showTotal?'<small>/ '+lights.total+'</small>':'')+'</span>';
 }
 function bar(block,state,large,offline,order){
-  const {mode,floor,metric}=state;
+  const {mode,floor}=state;
   const floors=block.floors;
   const tools=modes.map(([key,text,title])=>'<button type="button" data-mode="'+key+'" '+
     (key==='3d'&&!large?'data-do="houseFull" aria-haspopup="dialog" ':'')+'aria-label="'+title+
@@ -96,7 +95,7 @@ function bar(block,state,large,offline,order){
     context='<span class="houseCount" title="'+esc(lights.text)+'">'+icon('bulb',17)+
       (offline?'Frakoblet':!lights.total?'Ingen lys':lights.unknown===lights.total?'Ukjent':lights.count+' på')+'</span>';
   }else if(mode==='floors'){
-    context=picker('summaryMetric','Vis måling for alle etasjer',metrics.map(m=>({name:m[1]})),metrics.findIndex(m=>m[0]===metric));
+    context='<span class="houseCount">'+icon('bulb',17)+'Lys</span>';
   }else context=floors.length>1?picker('showFloor','Velg etasje',floors,floor,order):
     '<span class="onlyFloor" title="'+esc(floors[floor].name)+'">'+esc(floors[floor].name)+'</span>';
   return '<div class="planTop"><div class="levelSelect">'+context+'</div>'+
@@ -119,16 +118,17 @@ function listing(item){
       '<span>'+roomIcon(s.name)+'<span>'+esc(s.name)+(s.alert?'<small>'+s.alert+'</small>':'')+'</span></span>'+
       '<span>'+s.degrees+'</span><span>'+s.percent+'</span><span aria-label="'+esc(s.lights.text)+'">'+(bulb(s.lights)||'–')+'</span></button>').join('')+'</div>';
 }
-function overview(items,metric,offline){
+function overview(items,offline){
   return '<div class="allFloors">'+items.map(item=>{
     const lights=lightsFor(item.rooms,offline);
-    const reading=metric==='lights'?(lights.total?lights.count+' / '+lights.total:'–'):rangeOf(item.stats,metric);
+    const temp=rangeOf(item.stats,'temp');
     const alert=item.stats.find(s=>s.alert)?.alert;
-    const label=offline?'Frakoblet':alert||((metric==='lights'||!lights.total)?item.rooms.length+' rom':lights.text);
+    const label=offline?'Frakoblet':alert||item.rooms.length+' rom';
     return '<button type="button" data-open-floor="'+item.index+'" class="floorPreview">'+
       '<canvas aria-hidden="true"></canvas><span class="floorText"><strong>'+esc(item.name)+'</strong>'+
-      '<small class="'+(alert?'floorAlert':'')+'">'+icon(offline?'wifi':alert?'warn':metric==='lights'||!lights.total?'room':'bulb',14)+esc(label)+'</small></span>'+
-      '<span class="floorReading">'+reading+'</span>'+icon('next',15)+'</button>';
+      '<small class="'+(alert?'floorAlert':'')+'">'+icon(offline?'wifi':alert?'warn':'room',14)+esc(label)+'</small></span>'+
+      '<span class="floorTemp">'+(temp==='–'?'':temp)+'</span>'+
+      '<span class="floorReading" aria-label="'+esc(lights.text)+'">'+(bulb(lights,true)||'–')+'</span>'+icon('next',15)+'</button>';
   }).join('')+'</div>';
 }
 function pin(s,item,i,space){
@@ -230,7 +230,7 @@ function attach(root,block,state,offline,zoneMoods){
       entry=state.scenes[index]={w,h,ink,coords,model:createScene(f)};
     }
     item.model=entry.model;
-    prepareTexture(item.model,item.rooms,stats,state.mode==='floors'?state.metric:'lights');
+    prepareTexture(item.model,item.rooms,stats);
     return item;
   };
   function schedule(){if(!frame)frame=requestAnimationFrame(draw)}
@@ -459,7 +459,7 @@ function attach(root,block,state,offline,zoneMoods){
       return;
     }
     if(state.mode==='floors'){
-      root.innerHTML=header+overview(items,state.metric,offline);
+      root.innerHTML=header+overview(items,offline);
       observer.observe(root);schedule();return;
     }
     const hint=space?'Dra for å rotere, knip for å zoome. Velg et rom for å åpne etasjekartet.':'Trykk på romnavnet for å slå lyset av eller på. Hold inne for å dimme.';
@@ -475,12 +475,9 @@ function attach(root,block,state,offline,zoneMoods){
     draw(performance.now());
   }
   root.onchange=e=>{
-    const name=e.target.name;
-    if(name==='showFloor')changeFloor(Number(e.target.value));
-    else if(name==='summaryMetric'){
-      state.metric=metrics[Number(e.target.value)][0];show();
-    }else return;
-    el('[name="'+name+'"]')?.focus({preventScroll:true});
+    if(e.target.name!=='showFloor')return;
+    changeFloor(Number(e.target.value));
+    el('[name="showFloor"]')?.focus({preventScroll:true});
   };
   root.onclick=click;
   show();

@@ -220,9 +220,11 @@ function str(input,max){
 }
 
 export const sectionNames={devices:'Enheter',flows:'Flows',moods:'Moods',music:'Musikk',house:'Oversikt hus'};
-export const tileSizes={compact:'Kompakt',standard:'Standard',large:'Stor'};
+const panelSizes={compact:'Kompakt',standard:'Standard',large:'Stor'};
+export const tileSizes={mini:'Mini',...panelSizes};
+export const sizesFor=type=>type==='house'||type==='music'?panelSizes:tileSizes;
 export function sizeFor(b,style){
-  if(Object.hasOwn(tileSizes,b.size))return b.size;
+  if(Object.hasOwn(sizesFor(b.type),b.size))return b.size;
   return b.type==='devices'&&style?.compact?'compact':'standard';
 }
 export async function floorCatalog(c){
@@ -291,7 +293,7 @@ export function layout(input){
     ids.add(b.id);
     const block={id:b.id,type:b.type,name:str(b.name,40)};
     if(b.size){
-      check(Object.hasOwn(tileSizes,b.size),invalid);
+      check(Object.hasOwn(sizesFor(b.type),b.size),invalid);
       if(b.size!=='standard'||b.type==='devices')block.size=b.size;
     }
     if(b.type==='devices'&&b.showZoneFilter===false)block.showZoneFilter=false;
