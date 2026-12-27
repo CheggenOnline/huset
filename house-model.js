@@ -180,6 +180,10 @@ export function cleanFloors(floors){
       });
       valid(new Set(sensors.map(sensorKey)).size===sensors.length);
       const room={name:r.name.trim(),x:r.x,y:r.y,sensors};
+      if(r.label!==undefined){
+        valid(Array.isArray(r.label)&&r.label.length===2&&r.label.every(coordinate));
+        room.label=r.label.slice();
+      }
       if(r.area!==undefined){
         valid(!shapeError(r.area));
         room.area=r.area.map(([x,y])=>[x,y]);

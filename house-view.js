@@ -1,7 +1,7 @@
 import {icon,roomIcon} from './icons.js';
-import {createScene,prepareTexture,paint,drawMini} from './house-scene.js?v=19';
-import {roomStats,lightsFor,rangeOf,sortedFloors,floorOrder,placeLabels} from './house-labels.js?v=16';
-import {bindGestures,homeCamera,orientation} from './house-gestures.js?v=19';
+import {createScene,prepareTexture,paint,drawMini} from './house-scene.js?v=20';
+import {roomStats,lightsFor,rangeOf,sortedFloors,floorOrder,placeLabels} from './house-labels.js?v=20';
+import {bindGestures,homeCamera,orientation} from './house-gestures.js?v=20';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fit=(n,min,max)=>Math.max(min,Math.min(n,max));
@@ -144,7 +144,8 @@ function pin(s,item,i,space){
   const canDim=!item.offline&&lights.some(l=>l.dim!==undefined);
   const action=canSwitch?(on?'Slå av lys':'Slå på lys'):'';
   const summary=esc([s.name,temp,s.lights.text,s.alert,action,canDim?'Hold inne for å dimme':''].filter(Boolean).join(', '));
-  const control='data-do="roomPower" aria-label="'+summary+'"'+(canDim?' aria-keyshortcuts="Shift+Enter"':'')+
+  const control=item.preview?'data-label="'+i+'" aria-label="Flytt '+title+'"':
+    'data-do="roomPower" aria-label="'+summary+'"'+(canDim?' aria-keyshortcuts="Shift+Enter"':'')+
     (!canSwitch&&!canDim?' aria-disabled="true"':'');
   return '<button type="button" class="zonePin'+(item.showNames?'':' valuesOnly')+(s.lights.on?' glowing':s.lights.unknown?' uncertain':'')+
     '" data-room-index="'+i+'" data-level="'+item.index+'" '+(item.showNames?'title="'+title+'" ':'')+
@@ -152,6 +153,24 @@ function pin(s,item,i,space){
     (item.showNames?'<span class="pinName">'+title+'</span>':'')+
     (space||!facts?'':'<span class="pinFacts">'+facts+'</span>')+
     (s.alert&&!space?'<span class="pinAlert" title="'+esc(s.alert)+'">'+icon('warn',13)+'</span>':'')+'</button>';
+}
+function pinWidth(ctx,s,showNames,space,large){
+  const name=showNames?Math.ceil(ctx.measureText(s.name).width)+(space?26:14):0;
+  const facts=Math.ceil(ctx.measureText(Number.isFinite(s.temp)?s.degrees:'').width)+(s.lights.total?43:14);
+  return space?fit(name,47,large?155:110):fit(Math.max(name,facts),showNames?55:44,large?170:120);
+}
+// Use the same badges as the map, without any light or dimmer commands.
+export function previewPins(container,rooms,showNames,offline){
+  const item={showNames,rooms,offline,preview:true,zoneMoods:[],index:0,name:''};
+  const stats=rooms.map(r=>roomStats(r,offline));
+  // Rooms without readings still need a handle when map names are hidden.
+  container.innerHTML=stats.map((s,i)=>pin(s,item,i,false)||pin(s,{...item,showNames:true},i,false)).join('');
+  const ctx=document.createElement('canvas').getContext('2d');
+  ctx.font='600 13px '+getComputedStyle(container).fontFamily;
+  return Array.from(container.children,button=>{
+    const i=Number(button.dataset.label),named=!button.classList.contains('valuesOnly');
+    return {i,button,w:pinWidth(ctx,stats[i],named,false,false),h:named?43:36};
+  });
 }
 function labels(item,space){
   const label=space?'<button type="button" class="layerName" data-open-floor="'+item.index+'">'+esc(item.name)+'</button>':'';
@@ -297,7 +316,8 @@ function attach(root,block,state,offline,zoneMoods,mapRoomNames){
         if(!title.hidden)boxes.push({t:top,l:left,w:item.titleWidth,h:25});
       }
       const h=space?24:item.showNames?43:36;
-      const points=anchors.flatMap(([x,y],i)=>pins[i]?[{x,y,i,w:item.widths[i],h,owns:(u,v)=>layer.hit(u,v)===i}]:[]);
+      const points=anchors.flatMap(([x,y],i)=>pins[i]?[{x,y,i,w:item.widths[i],h,
+        fixed:!space&&!!item.rooms[i].label,owns:(u,v)=>layer.hit(u,v)===i}]:[]);
       const places=placeLabels(points,width,height,slot+1,slot+span-1,space,boxes);
       const visible=new Set();
       for(const mark of places){
@@ -421,11 +441,7 @@ function attach(root,block,state,offline,zoneMoods,mapRoomNames){
       // A room without readings may have no pin. Keep the original room indices.
       item.pins=[];
       for(const pin of item.group.querySelectorAll('.zonePin'))item.pins[Number(pin.dataset.roomIndex)]=pin;
-      item.widths=item.stats.map(s=>{
-        const name=item.showNames?Math.ceil(ctx.measureText(s.name).width)+(space?26:14):0;
-        const facts=Math.ceil(ctx.measureText(Number.isFinite(s.temp)?s.degrees:'').width)+(s.lights.total?43:14);
-        return space?fit(name,47,large?155:110):fit(Math.max(name,facts),item.showNames?55:44,large?170:120);
-      });
+      item.widths=item.stats.map(s=>pinWidth(ctx,s,item.showNames,space,large));
     }
   }
   // Both pages use the same drawing and label layout. Only the track moves

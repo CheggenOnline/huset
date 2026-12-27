@@ -69,16 +69,25 @@ Tidligere markører beholder målingene sine til du velger en sone. Du kan gå t
 
 Telefonen lager en forenklet strektegning og gir lange vannrette og loddrette streker høyde. Lysfeltene beregnes fra veggene og rompunktene. Grensene er omtrentlige, særlig ved åpne planløsninger og skrå vegger. Punktet viser status for den tilknyttede sonen. På kart med mange rom kan du zoome inn i forstørret visning eller finne rommet i romlisten.
 
-Fjern adresse og annen privat tekst før opplasting. Huset behandler bildet i nettleseren. En forenklet tegning, etasje- og romnavn, markører, romgrenser, sone-ID-er og valgte sensorreferanser lagres i den delte Homey-variabelen. Alle med lesetilgang til den variabelen kan hente dette. Originalfilen, bildeinformasjon og måleverdier sendes ikke til GitHub eller lagres i variabelen. I demomodus lagres oppsettet bare lokalt. Hvis oppsettet blir for stort, beskjær tegningene eller bruk tegninger med færre detaljer.
+Fjern adresse og annen privat tekst før opplasting. Huset behandler bildet i nettleseren. En forenklet tegning, etasje- og romnavn, markører, romgrenser, etikettplasseringer, sone-ID-er og valgte sensorreferanser lagres i den delte Homey-variabelen. Alle med lesetilgang til den variabelen kan hente dette. Originalfilen, bildeinformasjon og måleverdier sendes ikke til GitHub eller lagres i variabelen. I demomodus lagres oppsettet bare lokalt. Hvis oppsettet blir for stort, beskjær tegningene eller bruk tegninger med færre detaljer.
 
 ### Romgrenser
 
 1. Åpne **Innstillinger → Romgrenser** som administrator. Velg husoversikt hvis du har flere, og velg etasje og rom. Du kan også trykke i rommet på tegningen. Det blå feltet viser området som tilhører rommet.
-2. Velg **Tegn grense** og trykk på hjørnene i rekkefølge rundt den gule markøren. Bruk 3–48 punkter. Den siste kanten lukkes automatisk. Med **+** kan du zoome inn og dra i tegningen. Hjørner nær et hjørne i naborommet fester seg til samme punkt.
-3. Dra et punkt for å flytte det. Bruk **Angre** eller **Fjern hjørne** for å rette en feil. Trykk **Ferdig**. Du kan velge **Endre grense** og trykke på en kant for å sette inn et nytt hjørne.
-4. Gjenta for andre rom og velg **Lagre romgrenser**. Lukker du menyen før du lagrer, forkastes endringene. Velg **Automatisk** på et enkelt rom og lagre for å la Huset beregne feltet igjen.
+2. Velg **Tegn grense** og trykk på hjørnene i rekkefølge rundt den gule markøren. Bruk 3–48 punkter. Den siste kanten lukkes automatisk. Med **+** kan du zoome inn og dra i tegningen.
+3. **Fest** er på som standard. Når du legger til eller drar et punkt, blir det grønt hvis det fester seg til et hjørne, en veggende, et midtpunkt, en vegg eller en grense i et naborom. Tydelige vannrette og loddrette vegger fungerer best. Zoom inn for å skille punkter som ligger tett, eller slå av **Fest** for å tegne fritt.
+4. Bruk **Angre** eller **Fjern hjørne** for å rette en feil. Trykk **Ferdig**. Du kan velge **Endre grense** og trykke på en kant for å sette inn et nytt hjørne.
+5. Gjenta for andre rom og velg **Lagre endringer**. Lukker du menyen før du lagrer, forkastes endringene. Velg **Bruk automatisk grense** på et enkelt rom og lagre for å la Huset beregne feltet igjen.
 
 Grensene styrer lysfeltene i Kart, Etasjer og 3D, og hvilke rom du kan treffe i 3D. I Kart styrer du fortsatt lysene med rommarkøren. Huset fyller inn ledige områder for rom uten egen grense. Tilordningen av lys og sensorer styres fortsatt av sonen i Homey.
+
+### Flytt etiketter i Kart
+
+1. Velg **Innstillinger → Romgrenser**, velg etasje og trykk **Flytt etikett**. Du kan flytte etiketter også i rom med automatisk grense.
+2. Dra romnavn, temperatur og lysstatus samlet til ønsket sted. Du kan også velge et rom og trykke på et ledig sted. **Automatisk plassering** tilbakestiller den valgte etiketten. **Angre** tar tilbake siste endring.
+3. Trykk **Ferdig → Lagre endringer**. Plasseringen deles med begge telefonene. På små skjermer kan Huset justere etiketten litt for å unngå overlapp eller holde den innenfor kartet.
+
+Flyttingen påvirker bare visningen i **Kart**. Romgrenser, plassering i 3D og koblingen til Homey er uendret. Trykk på etiketten i kartet for å styre lyset eller hold inne for å dimme.
 
 ### Lys per sone
 
@@ -90,7 +99,7 @@ Dimming bruker alltid lysenes dimmere. Hvis Homey avviser en valgt Mood, gir Hus
 
 ### Ved oppdatering
 
-Åpne den oppdaterte versjonen på begge telefonene. Huset leser de eksisterende seksjonene i samme rekkefølge. Når oppsettet krever flere seksjoner, egne størrelser, en husoversikt, romgrenser, skjulte sonefiltre eller Moods per sone, lagres det i nytt format i den samme Homey-variabelen. En eldre versjon kan ikke lese eller overskrive dette formatet. Lukk og åpne appen på nytt hvis en telefon fortsatt viser den gamle menyen.
+Åpne den oppdaterte versjonen på begge telefonene. Huset leser de eksisterende seksjonene i samme rekkefølge. Når oppsettet krever flere seksjoner, egne størrelser, en husoversikt, romgrenser, egne etikettplasseringer, skjulte sonefiltre eller Moods per sone, lagres det i nytt format i den samme Homey-variabelen. En eldre versjon kan ikke lese eller overskrive dette formatet. Lukk og åpne appen på nytt hvis en telefon fortsatt viser den gamle menyen.
 
 ### Hold inne en enhet
 

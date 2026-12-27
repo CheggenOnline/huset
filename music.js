@@ -1,5 +1,5 @@
 import {icon} from './icons.js';
-import {check,cover,musicLayout,shortcut,speakerIds} from './homey.js?v=19';
+import {check,cover,musicLayout,shortcut,speakerIds} from './homey.js?v=20';
 import {averageVolume,volumePlan} from './volume.js?v=19';
 
 const safe=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

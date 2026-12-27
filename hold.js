@@ -5,6 +5,11 @@ export function consumeRelease(){
   const opts={capture:true,signal:controller.signal};
   const clear=()=>controller.abort();
   document.addEventListener('pointerdown',clear,opts);
+  // A compatibility mousedown can move a newly opened range input before
+  // its click fires. A real new press always clears this guard above.
+  document.addEventListener('mousedown',e=>{
+    e.preventDefault();e.stopImmediatePropagation();
+  },opts);
   document.addEventListener('click',e=>{
     if(e.detail>0){e.preventDefault();e.stopImmediatePropagation()}
     clear();

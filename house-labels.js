@@ -69,7 +69,10 @@ const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 export function placeLabels(points,width,height,top,bottom,space,occupied=[]){
   const result=[];
   const intersects=(a,b)=>a.l<b.l+b.w+2&&a.l+a.w+2>b.l&&a.t<b.t+b.h+2&&a.t+a.h+2>b.t;
-  for(const p of points){
+  // Reserve user positions first so automatic labels yield to them. On a
+  // smaller screen the ordinary collision rules still keep controls apart.
+  const ordered=points.some(p=>p.fixed)?[...points].sort((a,b)=>(b.fixed||0)-(a.fixed||0)):points;
+  for(const p of ordered){
     const {x,y,w,h}=p;
     if(x<0||y<0||x>width||y>height)continue;
     let best=null,cost=Infinity;
@@ -88,7 +91,7 @@ export function placeLabels(points,width,height,top,bottom,space,occupied=[]){
         const distance=Math.hypot(l+size/2-x,t+h/2-y);
         let score=distance+(w-size)*(space ? 1.1 : .75);
         if(score>=cost)continue;
-        if(!space&&p.owns){
+        if(!space&&!p.fixed&&p.owns){
           if(!p.owns(l+size/2,t+h/2))score+=60;
           for(const [px,py] of [[l+4,t+5],[l+size-4,t+5],[l+4,t+h-5],[l+size-4,t+h-5]]){
             if(!p.owns(px,py))score+=7;

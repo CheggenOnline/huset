@@ -1,6 +1,6 @@
 import {icon} from './icons.js';
-import {cleanFloors,liveHouse,roomContent,sensorKey} from './house-model.js?v=19';
-import {importPlan,planImage,sampleFloor} from './plan.js?v=19';
+import {cleanFloors,liveHouse,roomContent,sensorKey} from './house-model.js?v=20';
+import {importPlan,planImage,sampleFloor} from './plan.js?v=20';
 import {contains} from './room-areas.js?v=19';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -162,7 +162,8 @@ export function mountEditor(form,block,catalog,demo,error){
     const manualSensors=zoneId?r.sensors:Array.from(chosen,id=>{
       const {device,cap}=options.get(id);return {device,cap};
     });
-    floor().rooms[n]={x:r.x,y:r.y,name,sensors:manualSensors,...(r.area?{area:r.area}:{}),...(zoneId?{zoneId,...(primary?{primary}:{})}:{})};
+    floor().rooms[n]={x:r.x,y:r.y,name,sensors:manualSensors,...(r.area?{area:r.area}:{}),
+      ...(r.label?{label:r.label}:{}),...(zoneId?{zoneId,...(primary?{primary}:{})}:{})};
     moving=null;showFloor(true);
   }
   function confirm(key,question,label){

@@ -1,12 +1,12 @@
-import {decodePlan} from './house-model.js?v=19';
+import {decodePlan} from './house-model.js?v=20';
 import {areaGrid,fillArea} from './room-areas.js?v=19';
 
 
 // Trace the long runs of ink on each axis. Short strokes, furniture and
 // lettering stay in the floor texture instead of becoming full-height walls.
-function wallMesh(plan,ink){
+function wallMesh(plan,ink,minRun=.075){
   const {w,h}=plan,mask=new Uint8Array(ink.length);
-  const unit=Math.max(w,h),minLength=Math.max(7,Math.round(unit*.075));
+  const unit=Math.max(w,h),minLength=Math.max(7,Math.round(unit*minRun));
   const thick=Math.max(1,Math.ceil(unit*.0065));
   function scan(rows,cols,step,stride){
     for(let r=0;r<rows;r++){
@@ -50,6 +50,13 @@ function wallMesh(plan,ink){
   outline(h,w,1,w,-1,0);outline(w,h,w,1,1,1);
   outline(h,w,1,w,1,2);outline(w,h,w,1,-1,3);
   return {mask,edges};
+}
+
+// A short wall beside a doorway can complete a corner. Include those
+// segments for snapping without changing the light fields or the 3D mesh.
+export function editingWalls(plan){
+  const {w,h}=plan;
+  return {w,h,edges:wallMesh(plan,decodePlan(plan),.035).edges};
 }
 
 const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
@@ -201,7 +208,9 @@ function renderLevel(ctx,item,shape,pose,space){
     faces(m.edges,0,wall,wallColors);
     texture(m.roof,wall);
   }else texture(m.lines);
-  const anchors=rooms.map(({x,y})=>point(x*m.w,y*m.h));
+  // Map labels can move independently of the light source and 3D room pin.
+  const anchors=rooms.map(({x,y,label})=>!space&&label?
+    point(clamp(label[0]*m.w,l,r),clamp(label[1]*m.h,t,k)):point(x*m.w,y*m.h));
   const hit=(x,y)=>{
     const det=a*d-b*e;
     const u=((x-x0)*d-(y-y0)*e)/det,v=((y-y0)*a-(x-x0)*b)/det;

@@ -1,22 +1,24 @@
 import {icon} from './icons.js';
-import {floorOrder} from './house-labels.js?v=16';
-import {createScene} from './house-scene.js?v=19';
+import {floorOrder,placeLabels} from './house-labels.js?v=20';
+import {createScene,editingWalls} from './house-scene.js?v=20';
+import {previewPins} from './house-view.js?v=20';
 import {maxCorners,boundaryError} from './room-areas.js?v=19';
+import {snapTargets,snapTo,unit} from './room-snap.js?v=20';
 
 const clamp=(x,lo,hi)=>Math.min(hi,Math.max(lo,x));
-const unit=x=>Math.round(clamp(x,0,1)*10000)/10000;
 const tool=(key,label,glyph='')=>'<button type="button" data-area="'+key+'">'+(glyph?icon(glyph,17):'')+label+'</button>';
 const path=points=>points.map(([x,y])=>x*10000+','+y*10000).join(' ');
 const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 const copy=area=>area?.map(p=>p.slice());
 
-// Draft only the outlines. Save them against the latest device readings,
+// Draft outlines and label positions against the latest device readings,
 // leaving Homey zone links, markers, sensors and lights untouched.
-export function mountAreas(form,blocks){
+export function mountAreas(form,blocks,showNames=true,offline=false){
   const houses=blocks.filter(b=>b.floors?.some(f=>f.rooms.length)).map(b=>({
     id:b.id,name:b.name,floors:b.floors.map(f=>({...f,rooms:f.rooms.map(r=>({...r,area:copy(r.area)}))}))
   }));
   let house,floor,model,index=0,edit=null,drag=null,scale=1,tx=0,ty=0;
+  let labels=null,snapping=true;
   const get=sel=>form.querySelector(sel),key=id=>get('[data-area="'+id+'"]');
   const room=()=>floor.rooms[index];
   form.innerHTML='<label class="field" '+(houses.length>1?'':'hidden')+'>Husoversikt<select name="areaHouse"></select></label>'+
@@ -24,16 +26,20 @@ export function mountAreas(form,blocks){
     '<label class="field">Rom<select name="areaRoom"></select></label></div>'+
     '<div class="areaPanel"><div class="areaStage"><div class="areaPlane">'+
     '<canvas aria-hidden="true"></canvas><svg viewBox="0 0 10000 10000" preserveAspectRatio="none" aria-hidden="true">'+
-    '<polygon/><polyline/></svg><div class="areaPins"></div><div class="areaKnots"></div></div></div>'+
-    '<div class="areaBar"><span class="areaStatus"></span><div class="areaZoom">'+
+    '<polygon/><polyline/></svg><div class="areaPins"></div><div class="areaKnots"></div><div class="areaLabels"></div></div></div>'+
+    '<div class="areaBar"><span class="areaStatus"></span>'+
+    '<button type="button" data-area="snap" aria-label="Fest til hjørner og vegger" aria-pressed="true" hidden>'+
+    '<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M2 3h5v8a3 3 0 0 0 6 0V3h5v8a8 8 0 0 1-16 0ZM2 7h5m6 0h5"/></svg>Fest</button>'+
+    '<div class="areaZoom">'+
     '<button type="button" data-area="out" aria-label="Zoom ut">−</button>'+
     '<button type="button" data-area="zoom" aria-label="Tilbakestill zoom">1×</button>'+
     '<button type="button" data-area="in" aria-label="Zoom inn">+</button></div></div></div>'+
     '<p class="areaHint" role="status"></p>'+
-    '<div class="areaWork"><div class="areaTools">'+tool('undo','Angre')+tool('remove','Fjern hjørne')+tool('clear','Tegn på nytt')+'</div>'+
+    '<div class="areaWork"><div class="areaTools">'+tool('undo','Angre')+tool('remove','Fjern hjørne')+tool('clear','Tegn på nytt')+tool('resetLabel','Automatisk plassering')+'</div>'+
     '<div class="areaFinish">'+tool('cancel','Avbryt')+tool('finish','Ferdig','done')+'</div></div>'+
-    '<div class="areaNormal"><div class="areaTools">'+tool('draw','Tegn grense','edit')+tool('auto','Automatisk','reload')+'</div>'+
-    '<button class="primary" type="submit">Lagre romgrenser</button></div>';
+    '<div class="areaNormal"><div class="areaTools">'+tool('draw','Tegn grense','edit')+tool('label','Flytt etikett','sort')+'</div>'+
+    tool('auto','Bruk automatisk grense','reload')+
+    '<button class="primary" type="submit">Lagre endringer</button></div>';
   const [building,level,selector]=form.querySelectorAll('select');
   const stage=get('.areaStage'),plane=get('.areaPlane'),knots=get('.areaKnots'),hint=get('.areaHint');
   const canvas=get('canvas'),ctx=canvas.getContext('2d');
@@ -68,7 +74,8 @@ export function mountAreas(form,blocks){
     key('zoom').textContent=scale+'×';key('in').disabled=scale===4;key('out').disabled=scale===1;
   }
   function centre(){
-    tx=.5-room().x*scale;ty=.5-room().y*scale;transform();
+    const [x,y]=(labels&&room().label)||[room().x,room().y];
+    tx=.5-x*scale;ty=.5-y*scale;transform();
   }
   function paint(){
     const {zone,cols,rows}=model.areas;
@@ -93,11 +100,16 @@ export function mountAreas(form,blocks){
     return marker;
   }
   function show(){
-    for(const el of [building,selector,level])el.disabled=!!edit;
-    get('.areaWork').hidden=!edit;get('.areaNormal').hidden=!!edit;
+    building.disabled=level.disabled=!!(edit||labels);selector.disabled=!!edit;
+    get('.areaWork').hidden=!edit&&!labels;get('.areaNormal').hidden=!!(edit||labels);
+    key('remove').hidden=key('clear').hidden=key('snap').hidden=!edit;
+    key('resetLabel').hidden=!labels;
     key('draw').innerHTML=icon('edit',17)+(room().area?'Endre grense':'Tegn grense');
     key('auto').hidden=!room().area;
     stage.classList.toggle('drawing',!!edit);
+    stage.classList.toggle('labelling',!!labels);
+    get('.areaPins').hidden=!!labels;
+    if(!labels)get('.areaLabels').replaceChildren();
     get('.areaPins').replaceChildren(...floor.rooms.map((r,i)=>{
       const p=pin(r.x,r.y);
       p.dataset.marker=i;p.textContent=i+1;p.disabled=!!edit;
@@ -106,12 +118,15 @@ export function mountAreas(form,blocks){
     }));
     paint();outline();
   }
-  function outline(){
+  function outline(snapped=''){
     const pts=edit?.points||room().area||[];
     const coords=path(pts);
     get('polygon').setAttribute('points',coords);
     get('polyline').setAttribute('points',coords);
-    get('.areaStatus').textContent=edit?pts.length+' hjørner':room().area?'Egen grense':'Automatisk';
+    const count=pts.length===1?'1 hjørne':pts.length+' hjørner';
+    get('.areaStatus').textContent=snapped||(edit?count:room().area?'Egen grense':'Automatisk');
+    stage.classList.toggle('snapped',!!snapped);
+    if(labels)return arrangeLabels();
     if(!edit){
       knots.replaceChildren();
       message('Det blå området tilhører '+room().name+'. Trykk på kartet for å velge et annet rom.');
@@ -129,6 +144,7 @@ export function mountAreas(form,blocks){
       }
       p.style.left=x*100+'%';p.style.top=y*100+'%';
       p.setAttribute('aria-pressed',String(i===edit.selected));
+      p.classList.toggle('attached',!!snapped&&i===edit.selected);
     }
     while(knots.children.length>pts.length)knots.lastChild.remove();
     message(edit.trace?'Trykk på hjørnene rundt markør '+(index+1)+' i rekkefølge. Dra punktene for å finjustere.':
@@ -146,6 +162,57 @@ export function mountAreas(form,blocks){
     else delete room().area;
     edit=null;model=createScene(floor);show();
   }
+  function selectLabel(i){
+    if(i===index)return;
+    index=i;selector.value=String(i);
+    paint();outline();
+  }
+  function arrangeLabels(){
+    const {width:w,height:h}=plane.getBoundingClientRect();
+    if(!w||!h)return;
+    const requests=labels.pins.map(pin=>{
+      const {i}=pin,r=floor.rooms[i];
+      const [x,y]=r.label||[r.x,r.y];
+      return {...pin,x:x*w,y:y*h,fixed:r.label?1:0,
+        owns:(u,v)=>model.areas.at(u*model.w/w,v*model.h/h)===i};
+    });
+    for(const {i,button,x,y,box} of placeLabels(requests,w,h,1,h-1,false)){
+      button.style.left=(box?(box.l+box.w/2):x)*100/w+'%';
+      button.style.top=(box?(box.t+box.h/2):y)*100/h+'%';
+      button.style.width=(box?.w??52)+'px';
+      button.classList.toggle('short',!box||box.w<65);
+      button.setAttribute('aria-pressed',String(i===index));
+    }
+    key('undo').disabled=!labels.history.length;
+    key('resetLabel').disabled=!room().label;
+    key('finish').disabled=false;
+    get('.areaStatus').textContent=room().label?'Egen plassering':'Automatisk';
+    message('Dra etikettene dit du vil ha dem. Trykk på et ledig sted for å flytte den valgte etiketten.');
+  }
+  function rememberLabel(){
+    if(labels.history.length>=80)labels.history.shift();
+    labels.history.push({i:index,prior:room().label});
+  }
+  function moveLabel(x,y,button){
+    const {w,h,bounds:b}=model;
+    const pos=[unit(clamp(x,b.left/w,b.right/w)),unit(clamp(y,b.top/h,b.bottom/h))];
+    room().label=pos;
+    if(button){
+      // Move only the grabbed badge until release. Avoid recomputing the
+      // collision layout while the user's finger is still on it.
+      button.style.left=pos[0]*100+'%';button.style.top=pos[1]*100+'%';
+    }else arrangeLabels();
+  }
+  function labelAction(id){
+    if(id==='undo'&&labels.history.length){
+      const {i,prior}=labels.history.pop();
+      floor.rooms[i].label=prior;selectLabel(i);
+    }
+    if(id==='resetLabel'){rememberLabel();delete room().label}
+    if(id==='cancel')floor.rooms.forEach((r,i)=>r.label=labels.initial[i]);
+    if(id==='finish'||id==='cancel'){labels=null;return show()}
+    arrangeLabels();
+  }
   function action(id){
     if(locked()||drag)return;
     if(id==='in'||id==='out'||id==='zoom'){
@@ -153,17 +220,27 @@ export function mountAreas(form,blocks){
       scale=id==='zoom'?1:clamp(scale+(id==='in'?1:-1),1,4);
       if(prev===1)centre();
       else{tx=.5-(.5-tx)*scale/prev;ty=.5-(.5-ty)*scale/prev;transform()}
+      if(labels)arrangeLabels();
       return;
     }
+    if(labels)return labelAction(id);
     if(!edit){
       if(id==='auto')apply(null);
+      if(id==='label'){
+        labels={initial:floor.rooms.map(r=>r.label),history:[],
+          pins:previewPins(get('.areaLabels'),floor.rooms,showNames,offline)};
+        show();
+      }
       if(id==='draw'){
-        edit={points:copy(room().area)||[],history:[],selected:-1,trace:!room().area};
+        edit={points:copy(room().area)||[],history:[],selected:-1,trace:!room().area,
+          targets:snapTargets(editingWalls(floor.plan),floor.rooms,index)};
         show();
       }
       return;
     }
     switch(id){
+      case 'snap':
+        snapping=!snapping;key('snap').setAttribute('aria-pressed',String(snapping));break;
       case 'undo':if(edit.history.length)Object.assign(edit,edit.history.pop());break;
       case 'clear':checkpoint();edit.points=[];edit.selected=-1;edit.trace=true;break;
       case 'remove':if(edit.selected>=0){checkpoint();edit.points.splice(edit.selected,1);edit.selected=-1;if(edit.points.length<3)edit.trace=true}break;
@@ -189,67 +266,83 @@ export function mountAreas(form,blocks){
     }
     return slot;
   }
-  function coord(x,y,rect){
-    const px=(x-rect.left)/rect.width,py=(y-rect.top)/rect.height;
-    // Share a corner with an adjoining room when tapping close to it.
-    for(const [n,r] of floor.rooms.entries()){
-      if(n===index)continue;
-      for(const pair of r.area||[]){
-        if(Math.hypot((pair[0]-px)*rect.width,(pair[1]-py)*rect.height)<8)return pair.slice();
-      }
-    }
-    return [unit(px),unit(py)];
+  function coord(raw,rect,moving=-1){
+    const match=snapping&&snapTo(edit.targets,raw,rect,edit.points,moving,drag?.snap);
+    if(drag)drag.snap=match;
+    return match||{at:raw.map(unit),kind:''};
   }
   function tap(x,y,rect,marker){
+    const raw=[(x-rect.left)/rect.width,(y-rect.top)/rect.height];
+    if(labels){rememberLabel();moveLabel(...raw);return}
     if(!edit){
       const i=marker??model.areas.at((x-rect.left)*model.w/rect.width,(y-rect.top)*model.h/rect.height);
       if(i>=0)select(i);
       return;
     }
     if(edit.points.length>=maxCorners)return message('Maksimalt '+maxCorners+' hjørner per rom.',true);
-    const p=coord(x,y,rect),i=edit.trace?edit.points.length:nearEdge(p,rect);
+    const i=edit.trace?edit.points.length:nearEdge(raw,rect);
     if(i<0)return message('Trykk nærmere kanten for å legge til et hjørne.',true);
-    checkpoint();edit.points.splice(i,0,p);edit.selected=i;outline();
+    const {at,kind}=coord(raw,rect);
+    checkpoint();edit.points.splice(i,0,at);edit.selected=i;outline(kind);
   }
   stage.addEventListener('pointerdown',e=>{
     if(locked()||drag||!e.isPrimary||e.button!==0)return;
     e.preventDefault();
     const corner=e.target.closest('[data-corner]'),marker=e.target.closest('[data-marker]');
-    const i=corner?Number(corner.dataset.corner):-1;
+    const i=corner?Number(corner.dataset.corner):-1,badge=e.target.closest('[data-label]');
     stage.setPointerCapture(e.pointerId);
     drag={id:e.pointerId,x:e.clientX,y:e.clientY,tx,ty,rect:plane.getBoundingClientRect(),i,
       marker:marker?Number(marker.dataset.marker):null,moved:false};
     if(i>=0){edit.selected=i;outline()}
+    if(labels&&badge){
+      const b=badge.getBoundingClientRect();
+      drag.badge=badge;
+      drag.cx=b.left+b.width/2-drag.rect.left;drag.cy=b.top+b.height/2-drag.rect.top;
+      selectLabel(Number(badge.dataset.label));
+    }
   });
   stage.addEventListener('pointermove',e=>{
     if(drag?.id!==e.pointerId)return;
     const {x,y,i,rect}=drag;
     if(!drag.moved&&distance([x,y],[e.clientX,e.clientY])<4)return;
     if(!drag.moved&&i>=0)checkpoint();
+    if(!drag.moved&&drag.badge)rememberLabel();
     drag.moved=true;
-    if(i>=0){
+    if(drag.badge){
+      moveLabel((drag.cx+e.clientX-x)/rect.width,(drag.cy+e.clientY-y)/rect.height,drag.badge);
+    }else if(i>=0){
       const origin=edit.history.at(-1).points[i];
-      edit.points[i]=coord(rect.left+origin[0]*rect.width+e.clientX-x,rect.top+origin[1]*rect.height+e.clientY-y,rect);
-      outline();
+      const raw=[origin[0]+(e.clientX-x)/rect.width,origin[1]+(e.clientY-y)/rect.height];
+      const {at,kind}=coord(raw,rect,i);
+      edit.points[i]=at;outline(kind);
     }else if(scale>1){
       tx=drag.tx+(e.clientX-x)*scale/rect.width;ty=drag.ty+(e.clientY-y)*scale/rect.height;transform();
     }
   });
   for(const type of ['pointercancel','lostpointercapture','pointerup'])stage.addEventListener(type,e=>{
     if(drag?.id!==e.pointerId)return;
-    const {x,y,i,rect,marker,moved}=drag;
+    const {x,y,i,rect,marker,moved,badge}=drag;
     drag=null;
     if(type!=='pointerup'){
-      if(i>=0&&moved)action('undo');
+      if((i>=0||badge)&&moved)action('undo');
       return;
     }
+    if(badge){arrangeLabels();return}
     if(i<0&&!moved)tap(x,y,rect,marker);
   });
   stage.addEventListener('contextmenu',e=>e.preventDefault());
   stage.addEventListener('keydown',e=>{
-    if(!edit||drag||locked()||!e.target.hasAttribute('data-corner'))return;
+    if(drag||locked())return;
     const vec={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
     if(!vec)return;
+    if(labels&&e.target.hasAttribute('data-label')){
+      e.preventDefault();
+      const b=e.target.getBoundingClientRect(),rect=plane.getBoundingClientRect(),step=e.shiftKey?10:1;
+      selectLabel(Number(e.target.dataset.label));rememberLabel();
+      moveLabel((b.left+b.width/2-rect.left+vec[0]*step)/rect.width,(b.top+b.height/2-rect.top+vec[1]*step)/rect.height);
+      return;
+    }
+    if(!edit||!e.target.hasAttribute('data-corner'))return;
     e.preventDefault();
     const i=Number(e.target.dataset.corner);
     checkpoint();edit.selected=i;
@@ -260,9 +353,15 @@ export function mountAreas(form,blocks){
     if(locked())return;
     const b=e.target.closest('button[type=button]');
     if(!b)return;
-    if(b.dataset.area)action(b.dataset.area);
-    else if(!e.detail&&b.hasAttribute('data-marker')&&!edit)select(Number(b.dataset.marker));
-    else if(!e.detail&&b.hasAttribute('data-corner')&&edit){edit.selected=Number(b.dataset.corner);outline()}
+    if(b.dataset.area)return action(b.dataset.area);
+    // Pointer gestures are already handled. A touch can also generate a
+    // click on the newly inserted corner after pointer capture is released.
+    if(e.detail||e.pointerType)return;
+    if(b.hasAttribute('data-label')&&labels)selectLabel(Number(b.dataset.label));
+    else if(b.hasAttribute('data-marker')&&!edit&&!labels)select(Number(b.dataset.marker));
+    else if(b.hasAttribute('data-corner')&&edit&&edit.selected!==Number(b.dataset.corner)){
+      edit.selected=Number(b.dataset.corner);outline();
+    }
   });
   building.onchange=chooseHouse;
   level.onchange=chooseFloor;
@@ -270,14 +369,15 @@ export function mountAreas(form,blocks){
   building.replaceChildren(...houses.map((b,i)=>new Option(b.name,i)));
   chooseHouse();
   return current=>{
-    if(edit||drag)throw new Error('Avslutt tegningen med Ferdig før du lagrer.');
+    if(edit||drag||labels)throw new Error('Trykk på Ferdig før du lagrer.');
     return current.map(block=>{
       const draft=houses.find(h=>h.id===block.id);
       if(!draft)return block;
       return {...block,floors:block.floors.map((f,n)=>({...f,rooms:f.rooms.map((r,i)=>{
-        const area=draft.floors[n].rooms[i].area;
+        const {area,label}=draft.floors[n].rooms[i];
         const result={...r};
         if(area)result.area=area;else delete result.area;
+        if(label)result.label=label;else delete result.label;
         return result;
       })}))};
     });
