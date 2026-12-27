@@ -904,6 +904,13 @@ dialog:has(.mapDimmer) .sheetBody{padding-bottom:14px}
 .measurement small:last-child{color:#abc1da;font-size:.77rem;margin-top:auto}
 .measurement strong{font-size:1.16rem;color:#fff;font-variant-numeric:tabular-nums;margin:3px 0}
 dialog:has(.enlarged){width:min(1060px,100vw);max-height:96dvh;--pad:14px}
+dialog[open]:has(.enlarged[data-view="3d"]){
+  display:grid;grid-template-rows:auto minmax(0,1fr);width:100vw;height:100dvh;max-height:100dvh;
+  margin:0;border:none;border-radius:0;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)
+}
+dialog:has(.enlarged[data-view="3d"]) .sheetTop{padding-block:6px}
+dialog:has(.enlarged[data-view="3d"]) .sheetBody{padding:0 5px 5px;min-height:0;min-width:0}
+.houseView.enlarged[data-view="3d"]{height:100%;margin:0}
 @media(max-width:480px){
   .enlarged{margin-inline:-9px}
 }

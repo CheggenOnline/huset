@@ -1,6 +1,6 @@
 import {icon,roomIcon} from './icons.js';
 import {createScene,prepareTexture,paint,drawMini} from './house-scene.js?v=13';
-import {roomStats,lightsFor,rangeOf,sortedFloors,placeLabels} from './house-labels.js?v=13';
+import {roomStats,lightsFor,rangeOf,sortedFloors,floorOrder,placeLabels} from './house-labels.js?v=16';
 import {bindGestures,homeCamera,orientation} from './house-gestures.js?v=15';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -11,8 +11,8 @@ const reducedMotion=()=>window.matchMedia('(prefers-reduced-motion: reduce)').ma
 const initial=()=>({mode:'map',floor:0,room:-1,metric:'temp',scenes:[],camera:homeCamera(),...orientation});
 const views=new Map(),mounted=new Map();
 const expand='<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></svg>';
-const select=(name,label,items,selected)=>'<select name="'+name+'" aria-label="'+label+'">'+
-  items.map((t,i)=>'<option value="'+i+'" '+(selected===i?'selected':'')+'>'+esc(t.name)+'</option>').join('')+'</select>';
+const select=(name,label,items,selected,order=items.map((_,i)=>i))=>'<select name="'+name+'" aria-label="'+label+'">'+
+  order.map(i=>'<option value="'+i+'" '+(selected===i?'selected':'')+'>'+esc(items[i].name)+'</option>').join('')+'</select>';
 
 export function resetViews(){
   for(const stop of mounted.values())stop();
@@ -28,8 +28,16 @@ export function mountViews(blocks,offline=false,zoneMoods=[]){
     if(!block)continue;
     if(!views.has(id))views.set(id,initial());
     const state=views.get(id);
-    const shadow=!root.classList.contains('enlarged')&&document.querySelector('.houseView.enlarged[data-block="'+id+'"]');
-    mounted.set(root,attach(root,block,shadow?{...state,camera:homeCamera()}:state,offline,zoneMoods));
+    const large=root.classList.contains('enlarged');
+    const shadow=!large&&document.querySelector('.houseView.enlarged[data-block="'+id+'"]');
+    const view=shadow?{...state,camera:homeCamera()}:state;
+    // 3D lives in the expanded view. Keep the dashboard where it was
+    // unless the user navigated to a floor or another mode in that view.
+    if(!large&&view.mode==='3d'){
+      view.mode=view.returnMode||'map';
+      view.camera=homeCamera();
+    }
+    mounted.set(root,attach(root,block,view,offline,zoneMoods));
   }
 }
 
@@ -67,19 +75,20 @@ export function roomDetails(block,offline){
   return {name:room.name,html};
 }
 
-function picker(name,label,choices,value){
+function picker(name,label,choices,value,order){
   return '<label class="housePick"><span>'+esc(choices[value].name)+'</span>'+icon('down',15)+
-    select(name,label,choices,value)+'</label>';
+    select(name,label,choices,value,order)+'</label>';
 }
 function bulb(lights){
   if(!lights.total)return '';
   return '<span class="lampTally'+(lights.on?' lit':lights.unknown?' uncertain':'')+'" title="'+esc(lights.text)+'">'+
     icon('bulb',14)+lights.count+'</span>';
 }
-function bar(block,state,large,offline){
+function bar(block,state,large,offline,order){
   const {mode,floor,metric}=state;
   const floors=block.floors;
-  const tools=modes.map(([key,text,title])=>'<button type="button" data-mode="'+key+'" aria-label="'+title+
+  const tools=modes.map(([key,text,title])=>'<button type="button" data-mode="'+key+'" '+
+    (key==='3d'&&!large?'data-do="houseFull" aria-haspopup="dialog" ':'')+'aria-label="'+title+
     '" title="'+title+'" aria-pressed="'+(mode===key)+'">'+text+'</button>').join('');
   let context;
   if(mode==='3d'){
@@ -88,7 +97,7 @@ function bar(block,state,large,offline){
       (offline?'Frakoblet':!lights.total?'Ingen lys':lights.unknown===lights.total?'Ukjent':lights.count+' på')+'</span>';
   }else if(mode==='floors'){
     context=picker('summaryMetric','Vis måling for alle etasjer',metrics.map(m=>({name:m[1]})),metrics.findIndex(m=>m[0]===metric));
-  }else context=floors.length>1?picker('showFloor','Velg etasje',floors,floor):
+  }else context=floors.length>1?picker('showFloor','Velg etasje',floors,floor,order):
     '<span class="onlyFloor" title="'+esc(floors[floor].name)+'">'+esc(floors[floor].name)+'</span>';
   return '<div class="planTop"><div class="levelSelect">'+context+'</div>'+
     '<div class="planModes" role="group" aria-label="Velg husvisning">'+tools+'</div>'+
@@ -199,14 +208,14 @@ function floorPager(track,index,count,drawPage,select){
 }
 
 function attach(root,block,state,offline,zoneMoods){
-  const large=root.classList.contains('enlarged'),floors=block.floors;
+  const large=root.classList.contains('enlarged'),floors=block.floors,order=floorOrder(floors);
   if(!large&&state.mode==='map')state.camera=homeCamera();
   const size=large?'expanded':root.closest('[data-size]')?.dataset.size||'standard';
   const el=sel=>root.querySelector(sel);
   const stacked=()=>state.mode==='3d';
   let frame=0,stage,canvas,items,projected=[],lastWidth=0,flight=null,stopGesture;
   const observer=new ResizeObserver(entries=>{
-    if(entries.some(e=>e.target.clientWidth!==lastWidth))schedule();
+    if(entries.some(e=>e.target.clientWidth!==lastWidth||e.target===root&&large&&stacked()))schedule();
   });
   state.scenes.length=floors.length;
   state.floor=fit(state.floor,0,floors.length-1);
@@ -232,7 +241,8 @@ function attach(root,block,state,offline,zoneMoods){
   }
   function stackHeight(width){
     const n=items.length;
-    const cap=large?Math.max(180,window.innerHeight*.65/n):size==='compact'?180:size==='large'?330:235;
+    if(large)return Math.max(110,root.clientHeight-stage.offsetTop-6);
+    const cap=size==='compact'?180:size==='large'?330:235;
     return Math.round(n*fit(width*(n===1 ? .65 : .50),n===1?185:145,cap));
   }
   function draw(now){
@@ -319,12 +329,12 @@ function attach(root,block,state,offline,zoneMoods){
     }
   }
   function chooseMode(mode,focus){
+    if(mode==='3d')state.returnMode=state.mode;
     state.mode=mode;
     state.camera=homeCamera();
+    // The same click opens the standard expanded view via data-do.
+    if(!large&&mode==='3d')return;
     show();
-    if(!large&&mode==='3d'){
-      root.scrollIntoView({block:'nearest',behavior:reducedMotion()?'instant':'smooth'});
-    }
     if(focus)el('[data-mode="'+mode+'"]')?.focus({preventScroll:true});
   }
   function arrive(index,i,keyboard=false){
@@ -430,7 +440,8 @@ function attach(root,block,state,offline,zoneMoods){
   const wrapPage=body=>'<div class="floorWindow"><div class="floorTrack">'+body+'</div></div>';
   function swipeControls(){
     if(stacked()||floors.length<2)return null;
-    return floorPager(el('.floorTrack'),state.floor,floors.length,drawNeighbor,changeFloor);
+    return floorPager(el('.floorTrack'),order.indexOf(state.floor),order.length,
+      (page,position)=>drawNeighbor(page,order[position]),position=>changeFloor(order[position]));
   }
   function show(){
     stopGesture?.();
@@ -441,7 +452,7 @@ function attach(root,block,state,offline,zoneMoods){
     root.dataset.view=state.mode;
     root.dataset.density=size;
     items=(space||state.mode==='floors'?sortedFloors(floors):[state.floor]).map(itemsFor);
-    const header=bar(block,state,large,offline);
+    const header=bar(block,state,large,offline,order);
     if(state.mode==='list'){
       root.innerHTML=header+wrapPage(listing(items[0]));
       stopGesture=bindGestures(el('.zoneList,.houseEmpty'),state,schedule,large,swipeControls());
@@ -460,6 +471,7 @@ function attach(root,block,state,offline,zoneMoods){
     preparePins(stage,items,space);
     stopGesture=bindGestures(stage,state,schedule,large,swipeControls());
     observer.observe(stage);
+    if(space&&large)observer.observe(root);
     draw(performance.now());
   }
   root.onchange=e=>{

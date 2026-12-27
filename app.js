@@ -1,7 +1,7 @@
 import {icon as i, roomIcon} from './icons.js';
 import {demoCatalog,houseCatalog,liveHouse} from './house-model.js?v=14';
 import {mountEditor as mountHouse} from './house-editor.js?v=12';
-import * as house from './house-view.js?v=15';
+import * as house from './house-view.js?v=16';
 import * as sections from './sections.js?v=14';
 import {mountZoneMoods} from './zone-moods.js?v=14';
 import * as homey from './homey.js?v=15';

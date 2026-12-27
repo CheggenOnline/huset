@@ -48,6 +48,17 @@ function level(name,index){
   const match=n.match(/^(?:etasje\s*)?(-?\d+)(?:\.|\s|$)/);
   return match?Number(match[1]):index+1;
 }
+// Navigation keeps the user's order and the original room indices. A
+// basement added later belongs just before the first floor in the pager.
+export function floorOrder(floors){
+  const indices=floors.map((_,i)=>i);
+  const basements=indices.filter(i=>level(floors[i].name,NaN)===-2);
+  if(!basements.length)return indices;
+  const rest=indices.filter(i=>!basements.includes(i));
+  const first=rest.findIndex(i=>level(floors[i].name,NaN)===1);
+  rest.splice(Math.max(0,first),0,...basements);
+  return rest;
+}
 export function sortedFloors(floors){
   return floors.map((f,i)=>i).sort((a,b)=>level(floors[b].name,b)-level(floors[a].name,a));
 }
