@@ -9,7 +9,8 @@ export function bindGestures(stage,state,render,large,pager){
   const camera=state.camera;
   const pointers=new Map();
   const stack=state.mode==='3d';
-  const canZoom=stack||large&&state.mode==='map';
+  const map=state.mode==='map'||state.mode==='sensors';
+  const canZoom=stack||large&&map;
   let base=null,moved=false,swipe=null,hold;
   const cancelHold=()=>{clearTimeout(hold);hold=null};
   const openDimmer=btn=>btn.dispatchEvent(new CustomEvent('roomdim',{bubbles:true}));
@@ -114,7 +115,7 @@ export function bindGestures(stage,state,render,large,pager){
     e.preventDefault();consumeRelease();
     pager.move(dx);
     const farEnough=Math.abs(dx)>=clamp(stage.clientWidth*.13,36,70);
-    pager.finish(farEnough&&(state.mode==='map'||Math.abs(dx)>Math.abs(dy)));
+    pager.finish(farEnough&&(map||Math.abs(dx)>Math.abs(dy)));
   };
   stage.addEventListener('contextmenu',e=>{
     if(e.target.closest('[data-do="roomPower"]'))e.preventDefault();

@@ -1,18 +1,18 @@
 import {icon as i, roomIcon} from './icons.js';
-import {demoCatalog,houseCatalog,liveHouse} from './house-model.js?v=22';
-import {mountEditor as mountHouse} from './house-editor.js?v=22';
-import {mountAreas} from './room-editor.js?v=22';
+import {demoCatalog,houseCatalog,liveHouse} from './house-model.js?v=23';
+import {mountEditor as mountHouse} from './house-editor.js?v=23';
+import {mountAreas} from './room-editor.js?v=23';
 import {bindDeviceHold} from './hold.js?v=21';
-import * as house from './house-view.js?v=22';
-import * as sections from './sections.js?v=22';
+import * as house from './house-view.js?v=23';
+import * as sections from './sections.js?v=23';
 import {mountZoneMoods} from './zone-moods.js?v=14';
-import * as homey from './homey.js?v=22';
-import * as music from './music.js?v=22';
+import * as homey from './homey.js?v=23';
+import * as music from './music.js?v=23';
 import {mountSpeakerLevels,openVolumeFader} from './speaker-levels.js?v=19';
 import {averageVolume} from './volume.js?v=19';
-import {updateWeather,weatherDetails} from './weather.js?v=22';
-import {lamp,shortcut,check,symbolNames,deviceIcons,scenes} from './homey.js?v=22';
-import {installed,memorable,recall,remember,forget,getDemo,storeDemo,demo,runDemo} from './phone.js?v=22';
+import {updateWeather,weatherDetails} from './weather.js?v=23';
+import {lamp,shortcut,check,symbolNames,deviceIcons,scenes} from './homey.js?v=23';
+import {installed,memorable,recall,remember,forget,getDemo,storeDemo,demo,runDemo} from './phone.js?v=23';
 
 const $=s=>document.querySelector(s);
 const esc=value=>String(value??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));

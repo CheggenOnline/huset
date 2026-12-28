@@ -11,8 +11,16 @@ const known={
   measure_battery:['Batteri','%'], measure_noise:['Lydnivå','dB'],
   alarm_motion:['Bevegelse','','Bevegelse','Ingen bevegelse'], alarm_presence:['Tilstedeværelse','','Tilstede','Tomt'],
   alarm_contact:['Kontakt','','Åpen','Lukket'], alarm_water:['Vann','','Vann registrert','Tørt'],
-  alarm_smoke:['Røyk','','Røyk registrert','Ingen røyk'], alarm_battery:['Lavt batteri','','Lavt','OK']
+  alarm_smoke:['Røyk','','Røyk registrert','Ingen røyk'], alarm_battery:['Lavt batteri','','Lavt batteri','OK'],
+  alarm_fire:['Brann','','Brannalarm','Ingen alarm'], alarm_heat:['Varme','','Varmealarm','Ingen alarm'],
+  alarm_co:['Karbonmonoksid','','CO-alarm','Ingen alarm'], alarm_gas:['Gass','','Gassalarm','Ingen alarm'],
+  alarm_co2:['CO₂','','CO₂-alarm','Ingen alarm'], alarm_leak:['Lekkasje','','Lekkasje','Tørt'],
+  alarm_intrusion:['Innbrudd','','Innbruddsalarm','Ingen alarm'],alarm_burglar:['Innbrudd','','Innbruddsalarm','Ingen alarm'],
+  alarm_generic:['Alarm','','Alarm utløst','Ingen alarm'], alarm_tamper:['Sabotasje','','Sabotasje','Ingen alarm'],
+  alarm_vibration:['Vibrasjon','','Vibrasjon','Ingen vibrasjon'],alarm_occupancy:['Tilstedeværelse','','Tilstede','Tomt'],
+  homealarm_state:['Alarmmodus']
 };
+const alarmModes=new Map([['armed','Aktivert'],['partially_armed','Delvis aktivert'],['disarmed','Deaktivert'],['triggered','Alarm utløst']]);
 const numberFormat=new Intl.NumberFormat('nb-NO',{maximumFractionDigits:2});
 const text=v=>String((typeof v==='string'?v:v?.no||v?.nb||v?.en)||'').trim().slice(0,65);
 export const sensorKey=s=>s.device+':'+s.cap;
@@ -23,24 +31,33 @@ function readings(raw,zones){
   const result=new Map();
   for(const d of Object.values(raw||{})){
     if(typeof d?.id!=='string'||!deviceId.test(d.id))continue;
-    for(const [cap,c] of Object.entries(d.capabilitiesObj||{})){
-      if(!c||c.getable===false)continue;
+    const caps=d.capabilitiesObj||{};
+    // An unavailable alarm can still be listed by Homey without a reading.
+    const listed=Array.isArray(d.capabilities)?d.capabilities.filter(k=>typeof k==='string'&&/^(alarm_|homealarm_state\b)/.test(k)):[];
+    for(const cap of new Set([...Object.keys(caps),...listed])){
+      const c=caps[cap]||{};
+      if(c.getable===false)continue;
+      const [base,...suffix]=cap.split('.'),meta=known[base],mode=base==='homealarm_state';
       const custom=d.class==='sensor'&&c.setable===false&&c.getable===true&&customId.test(cap)&&
         ['number','boolean'].includes(c.type)&&!/^button|^onoff|^target_/.test(cap);
-      if(!capabilityId.test(cap)&&!custom)continue;
-      if(c.type&&!['number','boolean'].includes(c.type))continue;
-      if(c.value!=null&&!Number.isFinite(c.value)&&typeof c.value!=='boolean')continue;
-      const [base,...suffix]=cap.split('.'),meta=known[base];
+      if(!capabilityId.test(cap)&&!custom&&!(mode&&customId.test(cap)))continue;
+      const alarm=base.startsWith('alarm_');
+      if(!mode&&!alarm){
+        if(c.type&&!['number','boolean'].includes(c.type))continue;
+        if(c.value!=null&&!Number.isFinite(c.value)&&typeof c.value!=='boolean')continue;
+      }
       const unit=text(c.units)||meta?.[1]||'';
       const title=(meta?.[0]||text(c.title)||base.replaceAll('_',' '))+(suffix.length?' · '+suffix.join('.'):'');
-      const missing=d.ready===false||d.available===false||c.value==null;
-      const value=missing?'—':typeof c.value==='boolean'?
-        (text(c.value?c.titleTrue:c.titleFalse)||meta?.[c.value?2:3]||(c.value?'Ja':'Nei')):
+      const missing=d.ready===false||d.available===false||c.value==null||
+        (alarm&&typeof c.value!=='boolean'&&!Number.isFinite(c.value))||(mode&&!text(c.value));
+      const value=missing?'—':mode?(alarmModes.get(c.value)||text(c.value)):typeof c.value==='boolean'?
+        (meta?.[c.value?2:3]||text(c.value?c.titleTrue:c.titleFalse)||(c.value?'Ja':'Nei')):
         numberFormat.format(c.value)+(unit?' '+unit:'');
       const item={device:d.id,cap,title,source:text(d.name)||'Sensor',zoneId:d.zone,zone:zones.get(d.zone)?.name||text(d.zoneName),value,missing};
       // The map needs numbers for ranges and colour scales. Keep them out of cleanFloors.
       if(!missing&&Number.isFinite(c.value)){item.reading=c.value;item.unit=unit}
-      if(!missing&&typeof c.value==='boolean')item.active=c.value;
+      if(!missing&&mode)item.active=c.value==='triggered';
+      else if(!missing&&typeof c.value==='boolean')item.active=c.value;
       result.set(sensorKey(item),item);
     }
   }
@@ -110,7 +127,9 @@ export function demoCatalog(lights){
     device('living','Inneklima',21.5,42,{measure_co2:{value:610}}),
     device('kitchen','Multisensor',22.3,46,{measure_power:{value:348}}),
     device('bed','Inneklima',18.6,38,{alarm_contact:{value:false}}),
-    device('bath','Multisensor',24,58,{alarm_motion:{value:true}})
+    device('bath','Multisensor',24,58,{alarm_motion:{value:true}}),
+    {id:'smoke',name:'Brannvarsler',zone:'living',capabilitiesObj:{alarm_smoke:{value:false},measure_battery:{value:91}}},
+    {id:'leak',name:'Vannsensor',zone:'bath',capabilitiesObj:{alarm_water:{value:false}}}
   ],zones);
   for(const t of lights){
     const zone=catalog.zones.find(z=>z.name===t.room);

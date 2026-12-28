@@ -1,4 +1,4 @@
-import {prepareTexture} from './house-scene.js?v=22';
+import {prepareTexture} from './house-scene.js?v=23';
 import {roomStats} from './house-labels.js?v=20';
 import {unit} from './room-snap.js?v=20';
 import {inRoom,power} from './room-glow.js?v=22';

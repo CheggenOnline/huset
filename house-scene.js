@@ -1,4 +1,4 @@
-import {decodePlan} from './house-model.js?v=22';
+import {decodePlan} from './house-model.js?v=23';
 import {areaGrid,fillArea} from './room-areas.js?v=19';
 import {lightPlan,paintGlow} from './room-glow.js?v=22';
 
@@ -146,9 +146,11 @@ export function prepareTexture(model,rooms,stats,metric='lights'){
   ctx.putImageData(image,0,0);
   model.texture=ctx.canvas;model.key=key;
 }
+const sensorColors={danger:[162,60,69],warning:[134,92,41],event:[28,105,110],unknown:[60,72,88],normal:[42,79,109]};
 function paintMetric(zone,stats,metric,data){
   const colors=stats.map(s=>{
     let v=s[metric];
+    if(metric==='sensor')return sensorColors[v]||[32,49,68];
     if(v==null)return [38,57,78];
     if(metric==='temp'&&s.unit==='°F')v=(v-32)*5/9;
     const t=clamp(metric==='temp'?(v-17)/8:(v-30)/40,0,1);

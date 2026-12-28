@@ -1,6 +1,6 @@
 import {icon} from './icons.js';
-import {cleanFloors,liveHouse,roomContent,sensorKey} from './house-model.js?v=22';
-import {importPlan,planImage,sampleFloor} from './plan.js?v=22';
+import {cleanFloors,liveHouse,roomContent,sensorKey} from './house-model.js?v=23';
+import {importPlan,planImage,sampleFloor} from './plan.js?v=23';
 import {contains} from './room-areas.js?v=19';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

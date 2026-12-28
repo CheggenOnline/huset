@@ -1,10 +1,10 @@
 import {icon} from './icons.js';
 import {floorOrder,placeLabels} from './house-labels.js?v=20';
-import {createScene,editingWalls} from './house-scene.js?v=22';
-import {previewPins} from './house-view.js?v=22';
+import {createScene,editingWalls} from './house-scene.js?v=23';
+import {previewPins} from './house-view.js?v=23';
 import {maxCorners,boundaryError} from './room-areas.js?v=19';
 import {snapTargets,snapTo,unit} from './room-snap.js?v=20';
-import {lampEditor,hasLights} from './lamp-editor.js?v=22';
+import {lampEditor,hasLights} from './lamp-editor.js?v=23';
 
 const clamp=(x,lo,hi)=>Math.min(hi,Math.max(lo,x));
 const tool=(key,label,glyph='')=>'<button type="button" data-area="'+key+'">'+(glyph?icon(glyph,17):'')+label+'</button>';
