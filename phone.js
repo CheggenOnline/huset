@@ -1,6 +1,6 @@
-import {credentials,check,lamp,validBlockId} from './homey.js?v=24';
+import {credentials,check,lamp,validBlockId} from './homey.js?v=25';
 
-import {cleanFloors} from './house-model.js?v=24';
+import {cleanFloors} from './house-model.js?v=25';
 
 const prefix='webapps.huset.';
 export const ios=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);

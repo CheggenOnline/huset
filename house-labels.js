@@ -1,4 +1,4 @@
-import {roomSignals} from './house-sensors.js?v=24';
+import {roomSignals} from './house-sensors.js?v=25';
 
 // Status comes from the current snapshot, never from a saved marker.
 const fmt=new Intl.NumberFormat('nb-NO',{maximumFractionDigits:1});

@@ -23,6 +23,18 @@ export function heimdallMode(raw){
   return mode;
 }
 
+// The surveillance mode and the alarm are independent. A countdown, a
+// motion event, or an alarm from a different app must not turn the icon red.
+export function heimdallTriggered(raw){
+  return Object.values(raw||{}).some(d=>{
+    if(!d||d.ready===false||d.available===false||!isHeimdall(d))return false;
+    const caps=d.capabilitiesObj||{},state=caps.homealarm_state;
+    const alarm=caps.alarm_heimdall??(state?caps.alarm_generic:null);
+    return (alarm?.getable!==false&&alarm?.value===true)||
+      (state?.getable!==false&&state?.value==='triggered');
+  });
+}
+
 const activityTypes=new Set(['alarm_motion','alarm_presence','alarm_occupancy','alarm_human_presence',
   'alarm_person','motion','presence','occupancy','measure_presence','measure_occupancy']);
 const fireTypes=new Map([['alarm_smoke','Røyk'],['alarm_fire','Brannalarm'],['alarm_heat','Varmealarm']]);

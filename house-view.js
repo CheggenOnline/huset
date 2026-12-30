@@ -1,6 +1,6 @@
 import {icon,roomIcon} from './icons.js';
-import {createScene,prepareTexture,paint,drawMini} from './house-scene.js?v=24';
-import {roomStats,lightsFor,rangeOf,sortedFloors,floorOrder,placeLabels} from './house-labels.js?v=24';
+import {createScene,prepareTexture,paint,drawMini} from './house-scene.js?v=25';
+import {roomStats,lightsFor,rangeOf,sortedFloors,floorOrder,placeLabels} from './house-labels.js?v=25';
 import {bindGestures,homeCamera,orientation} from './house-gestures.js?v=24';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -14,7 +14,6 @@ function initial(id){
   return {mode:'floors',floor:0,room:-1,scenes:[],sensors,camera:homeCamera(),...orientation};
 }
 const views=new Map(),mounted=new Map();
-const expand='<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></svg>';
 const select=(name,label,items,selected,order=items.map((_,i)=>i))=>'<select name="'+name+'" aria-label="'+label+'">'+
   order.map(i=>'<option value="'+i+'" '+(selected===i?'selected':'')+'>'+esc(items[i].name)+'</option>').join('')+'</select>';
 
@@ -80,7 +79,9 @@ export function roomDetails(block,offline){
 }
 
 function picker(name,label,choices,value,order){
-  return '<label class="housePick"><span>'+esc(choices[value].name)+'</span>'+icon('down',15)+
+  const full=choices[value].name;
+  const short=full.replace(/^(\d+)\.\s*etasje$/i,'$1. et.').replace(/^kjeller$/i,'Kj.');
+  return '<label class="housePick"><span data-short="'+esc(short)+'">'+esc(full)+'</span>'+icon('down',15)+
     select(name,label,choices,value,order)+'</label>';
 }
 function bulb(lights,showTotal=false){
@@ -88,7 +89,18 @@ function bulb(lights,showTotal=false){
   return '<span class="lampTally'+(lights.on?' lit':lights.unknown?' uncertain':'')+'" title="'+esc(lights.text)+'">'+
     icon('bulb',14)+lights.count+(showTotal?'<small>/ '+lights.total+'</small>':'')+'</span>';
 }
-function bar(block,state,large,offline,order){
+function heimdallIcon(block,offline){
+  const status=offline?'unknown':block.heimdallTriggered?'triggered':block.heimdall||'unknown';
+  const labels={armed:'armert',partially_armed:'delvis armert',disarmed:'av',triggered:'alarm utløst',unknown:'status ukjent'};
+  const label='Heimdall, '+labels[status];
+  const mark=status==='triggered'?'M12 7v6m0 3v.1':status==='unknown'?'M9.7 9a2.35 2.35 0 1 1 3.45 2.1Q12 11.7 12 13m0 3v.1':
+    status==='disarmed'?'M9 12h6':'m8.5 12 2.3 2.3 4.8-5';
+  return '<span class="heimdallIcon" role="img" data-heimdall="'+status+'" aria-label="'+label+'" title="'+label+'">'+
+    '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+
+    '<path fill="currentColor" fill-opacity=".16" d="M12 2C9 4 6 5 4 5.5V12C4 17 8 20 12 22C16 20 20 17 20 12V5.5C18 5 15 4 12 2Z"/>'+
+    '<path d="'+mark+'"/></svg></span>';
+}
+function bar(block,state,large,offline,order,fire){
   const {mode,floor}=state;
   const floors=block.floors;
   const tools=modes.map(([key,text,title])=>'<button type="button" data-mode="'+key+'" '+
@@ -103,25 +115,13 @@ function bar(block,state,large,offline,order){
     context='<span class="houseCount">'+icon('bulb',17)+'Lys</span>';
   }else context=floors.length>1?picker('showFloor','Velg etasje',floors,floor,order):
     '<span class="onlyFloor" title="'+esc(floors[floor].name)+'">'+esc(floors[floor].name)+'</span>';
-  return '<div class="planTop"><div class="levelSelect">'+context+'</div>'+
+  const toggle='<button type="button" class="planToggle" role="switch" data-sensors aria-checked="'+state.sensors+
+    '" aria-label="Sensorer" title="Vis aktivitet og brannalarmer på plantegningen"><span aria-hidden="true"></span></button>';
+  const warning=state.sensors&&fire?'<button type="button" class="planFire" data-open-floor="'+fire.index+'" aria-label="'+
+    esc(fire.text)+'" title="'+esc(fire.text)+'">'+icon('warn',19)+'</button>':'';
+  return '<div class="planTop"><div class="levelSelect">'+context+'</div>'+warning+toggle+
     '<div class="planModes" role="group" aria-label="Velg husvisning">'+tools+'</div>'+
-    (large?'':'<button class="fullPlan" type="button" data-do="houseFull" aria-label="Forstørr husoversikt">'+expand+'</button>')+'</div>';
-}
-
-function sensorBar(enabled,mode,offline,fire,activity){
-  const labels={disarmed:'Heimdall av',armed:'Heimdall på',partially_armed:'Delvis tilkoblet',unknown:'Heimdall ukjent'};
-  const toggle='<button type="button" class="planToggle" role="switch" data-sensors aria-checked="'+enabled+
-    '" aria-label="Sensorer" title="Vis aktivitet og brannalarmer på plantegningen"><span aria-hidden="true"></span>Sensorer</button>';
-  let info='';
-  if(offline)info='<span>'+icon('wifi',15)+'Frakoblet</span>';
-  else if(enabled&&fire){
-    info='<button type="button" class="planFire" data-open-floor="'+fire.index+'">'+icon('warn',16)+
-      '<span>'+esc(fire.text)+'</span>'+icon('next',14)+'</button>';
-  }else if(enabled){
-    info=(activity?'<span class="motionKey">Aktivitet</span>':'')+(mode?
-      '<span class="modeInfo" title="Heimdall">'+icon('shield',15)+labels[mode]+'</span>':'');
-  }
-  return '<div class="planSignals">'+toggle+'<div class="signalKey">'+info+'</div></div>';
+    heimdallIcon(block,offline)+'</div>';
 }
 function cameraTools(space,large){
   if(!space&&!large)return '';
@@ -507,8 +507,7 @@ function attach(root,block,state,offline,zoneMoods,mapRoomNames){
     root.dataset.density=size;
     root.dataset.armed=String(armed&&!offline);
     items=(space||state.mode==='floors'?sortedFloors(floors):[state.floor]).map(itemsFor);
-    const activity=items.some(item=>item.stats.some(s=>s.activity));
-    const header=bar(block,state,large,offline,order)+sensorBar(state.sensors,block.heimdall,offline,fire,activity);
+    const header=bar(block,state,large,offline,order,fire);
     if(state.mode==='list'){
       root.innerHTML=header+wrapPage(listing(items[0]));
       stopGesture=bindGestures(el('.zoneList,.houseEmpty'),state,schedule,large,swipeControls());

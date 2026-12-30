@@ -1,4 +1,4 @@
-import {decodePlan} from './house-model.js?v=24';
+import {decodePlan} from './house-model.js?v=25';
 import {areaGrid,fillArea} from './room-areas.js?v=19';
 import {lightPlan,paintGlow} from './room-glow.js?v=22';
 

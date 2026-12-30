@@ -772,50 +772,41 @@ legend{padding:0 0 7px}
 /* House overview */
 .houseView{background:linear-gradient(145deg,#20354d,#142237 76%);border:1px solid #ccdeff23;border-radius:var(--radius);overflow:hidden;box-shadow:0 6px 23px #0002;container-type:inline-size;isolation:isolate;position:relative;font-variant-numeric:tabular-nums}
 .houseView .planTop,.housePick,.planModes,.houseCount,.houseCamera,.houseCamera label,.zoomPair,.lampTally,.pinFacts,.floorText small{display:flex;align-items:center}
-.planTop{padding:6px 3px 6px 13px;gap:3px}
-.levelSelect{flex:1;min-width:0;color:#ecf5ff;font-size:.95rem;font-weight:600;letter-spacing:-.02em}
+.planTop{padding:6px 4px 6px 13px;gap:3px;white-space:nowrap}
+.levelSelect{flex:1;min-width:0;container-type:inline-size;color:#ecf5ff;font-size:.95rem;font-weight:600;letter-spacing:-.02em}
 .housePick{position:relative;gap:4px;min-height:44px;width:fit-content;max-width:100%;cursor:pointer}
 .housePick span,.onlyFloor,.houseCount,.floorText strong,.layerName,.pinName{display:block;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.housePick svg,.fullPlan{color:#badaff}
+.housePick svg{color:#badaff}
 .housePick select{position:absolute;inset:0;opacity:0;width:100%;height:100%;font-size:16px;cursor:pointer;margin:0;padding:0;border:0}
 .housePick:has(select:focus-visible){outline:2px solid var(--blue);border-radius:7px}
+@container(max-width:66px){
+  .housePick span{font-size:0;letter-spacing:0}
+  .housePick span::before{content:attr(data-short);font-size:.75rem;letter-spacing:-.02em}
+}
 .houseCount{display:flex;gap:5px;color:var(--yellow)}
-.planModes{isolation:isolate;position:relative;gap:0}
+.planModes{isolation:isolate;position:relative;gap:0;flex:none}
 .planModes::before{content:"";position:absolute;inset:3px 0;background:#0f1d30cc;border-radius:13px;z-index:-1;box-shadow:inset 0 0 0 1px #ffffff0b}
 .planModes button{position:relative;padding:0 clamp(5px,2.1cqi,17px);color:#bbcee5;min-height:44px;border-radius:10px;font-size:.84rem;font-weight:570}
 .planModes button[aria-pressed=true]{color:#fff}
 .planModes button[aria-pressed=true]::before{content:"";position:absolute;inset:6px 2px;border-radius:10px;background:#3d5e80;box-shadow:0 1px 4px #0003;z-index:-1}
-.houseView.enlarged .planTop{padding-right:12px}
 .houseView.enlarged{background:#16263b}
-.houseView.flying .planTop,.houseView.flying .planSignals,.houseView.flying .houseCamera,.houseView.flying .planStage{pointer-events:none}
-.houseView{--motion:#38f498;--motionText:#7cf0b7}
-.houseView[data-armed=true]{--motion:#ff3f47;--motionText:#ff9a9c}
-.planSignals,.signalKey,.signalKey>span{display:flex;align-items:center}
-.planSignals{justify-content:space-between;margin:-5px 13px 4px;gap:8px;font-size:.83rem}
-.planToggle{gap:8px;flex:none;border-radius:12px;color:#ecf5ff}
+.houseView.flying .planTop,.houseView.flying .houseCamera,.houseView.flying .planStage{pointer-events:none}
+.houseView{--motionText:#7cf0b7}
+.houseView[data-armed=true]{--motionText:#ff9a9c}
+.planToggle{flex:none;border-radius:12px;width:44px}
 .planToggle span{width:35px;height:21px;border-radius:15px;background:#4c6079;padding:3px}
 .planToggle span::before{content:"";display:block;width:15px;height:15px;border-radius:50%;background:#fff;box-shadow:0 1px 4px #0003}
 .planToggle[aria-checked=true] span{background:#418de1}
 .planToggle[aria-checked=true] span::before{transform:translateX(14px)}
-.signalKey{gap:14px;min-width:0;color:#c0d1e5;font-size:.79rem}
-.signalKey>span{gap:5px}
-.motionKey::before{content:"";width:11px;height:11px;box-sizing:border-box;border:2px solid var(--motion);border-radius:3px;flex:none}
-.planFire{gap:5px;min-width:0;color:#ffacae;border-radius:12px}
-.planFire span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.heimdallIcon{display:grid;place-items:center;flex:none;width:39px;height:44px;color:#9caec3}
+.heimdallIcon:is([data-heimdall=armed],[data-heimdall=partially_armed]){color:#54e699}
+.heimdallIcon[data-heimdall=triggered]{color:#ff565f}
+.heimdallIcon[data-heimdall=triggered] path:first-child{fill-opacity:1}
+.heimdallIcon[data-heimdall=triggered] path:last-child{stroke:#1e1019;stroke-width:2.5}
+.planFire{flex:none;color:#ff888c;border-radius:10px;min-width:34px}
 .pinAlert.fire{background:#c41529;color:white}
 .houseView .zoneRow.fire>span:first-child small,.floorText small.fire{color:#ff999f}
 .houseView .zoneRow.activeRoom>span:first-child small,.floorText small.activeRoom{color:var(--motionText)}
-@container(max-width:365px){
-  .planSignals{margin-inline:10px;font-size:.8rem}
-  .signalKey{gap:9px;font-size:.76rem}
-}
-@container(max-width:329px){
-  .planSignals{margin-top:0}
-  .planToggle{gap:5px}
-  .signalKey{gap:7px;font-size:.73rem}
-  .signalKey>span{gap:4px}
-  .modeInfo svg{display:none}
-}
 .houseView.flying .houseCamera{overflow:hidden}
 .floorWindow{overflow:hidden}
 .floorTrack,.nextFloor{display:flow-root;position:relative}
@@ -915,35 +906,39 @@ dialog:has(.mapDimmer) .sheetBody{padding-bottom:14px}
   .zoneRow:hover,.floorPreview:hover,.planModes button:hover,.houseCamera button:hover{background-color:#9acbff0d}
   .zonePin:hover{border-color:#bee5ff}
 }
+@container(max-width:440px){
+  .planTop{padding-inline:10px 4px;gap:1px}
+  .planModes button{padding-inline:6px;font-size:.81rem;min-width:39px}
+  .levelSelect{font-size:.86rem}
+  .housePick{gap:2px}
+  .heimdallIcon{width:34px}
+  .planTop:has(.planFire) .planModes button{min-width:34px;padding-inline:4px}
+}
 @container(max-width:375px){
-  .planTop{padding-left:10px;gap:1px}
-  .planModes button{padding-inline:6px;font-size:.81rem}
-  .levelSelect{font-size:.88rem}
   .houseCamera label span{display:none}
   .floorText strong,.zoneRow,.floorReading,.floorTemp{font-size:.87rem}
 }
-@container(min-width:330px) and (max-width:357px){
-  .planModes button{min-width:39px;padding-inline:4px}
-  .levelSelect{font-size:.82rem}
-  .fullPlan{min-width:40px}
+@container(max-width:357px){
+  .planTop{padding-inline:8px 3px;gap:0}
+  .planModes button{min-width:35px;padding-inline:5px}
+  .levelSelect{font-size:.8rem}
+  .planFire{min-width:29px}
+  .housePick svg{width:13px}
 }
 @container(max-width:329px){
-  .houseView .planTop{display:grid;grid-template-columns:1fr auto;gap:0 5px;padding:4px 8px}
-  .levelSelect{grid-column:1/-1;grid-row:2;padding:0 4px}
-  .housePick{min-height:36px}
-  .planModes button{flex:1}
-  .houseView.enlarged .planModes{grid-column:1/-1}
-  .houseCount,.onlyFloor{padding-block:6px}
+  .planTop .planModes button,.planTop:has(.planFire) .planModes button{min-width:31px;padding-inline:4px;font-size:.74rem}
+  .planToggle{width:38px;min-width:38px}
+  .planToggle span{width:30px;height:18px}
+  .planToggle span::before{width:12px;height:12px}
+  .planToggle[aria-checked=true] span::before{transform:translateX(12px)}
+  .heimdallIcon{width:28px}
+  .heimdallIcon svg{width:21px}
+  .houseCount{gap:2px}
   .allFloors{--columns:20% minmax(0,1fr) auto auto 15px;--gap:5px}
   .zoneRow,.floorReading,.floorTemp{font-size:.82rem}
   .zoneRow>span:first-child{gap:5px}
   .zoneList,.allFloors{padding-inline:9px}
   .floorText small{font-size:.74rem}
-}
-@container(min-width:290px) and (max-width:329px){
-  .houseView[data-view="floors"] .planTop{display:flex;gap:1px;padding-inline:8px 3px}
-  .houseView[data-view="floors"] .planModes button{flex:none;min-width:40px;padding-inline:4px}
-  .houseView[data-view="floors"] .levelSelect{padding-inline:0}
 }
 .roomSummary,.roomSummary small{display:flex;align-items:center;gap:7px}
 .roomSummary{justify-content:space-between;gap:6px 12px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:0 0 13px}

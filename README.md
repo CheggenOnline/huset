@@ -50,7 +50,7 @@ Enhetsseksjoner har **Vis sonefilter** under **Rediger oppsett → Rediger**. Sl
 2. Trykk **Rediger** på den nye blokken. Gi etasjen et navn og velg **Last opp plantegning**. Bruk helst en rett tegning med mørke vegger på hvit bakgrunn, i PNG eller JPEG. Et skjermbilde av én etasje fungerer hvis tegningen ligger i en PDF. I demoen kan du også velge **Prøv eksempel med fire rom**.
 3. Trykk på tegningen eller en eksisterende markør. Velg **Sone eller rom i Homey**. Du kan endre navnet på kartet og velge hvilken måling som skal vises først i romvinduet. Trykk på antallet målinger og lys for å se hvilke enheter som følger med. Velg **Ferdig med rom**.
 4. Velg **Kjeller** i etasjelisten for å legge til en kjeller. På en tom etasje endres navnet til **Kjeller**. Har etasjen allerede en tegning, får kjelleren en egen plass. Last opp kjellertegningen og marker rommene. Bruk **Legg til etasje** for flere etasjer. Nummereringen starter på **1. etasje** selv om du legger til kjelleren først. Avslutt med **Lagre husoversikt**. Å bytte tegning beholder markørenes relative plassering. Sjekk dem før lagring.
-5. Bytt visning øverst på flisen. Knappen oppe til høyre forstørrer oversikten.
+5. Bytt visning øverst på flisen. Velg **3D** for å åpne huset i fullskjerm.
 
 I **Kart** og **Rom** kan du sveipe mot venstre for neste etasje og mot høyre for forrige. Etasjen følger fingeren mens du drar. Rekkefølgen følger etasjevelgeren øverst til venstre. Kjeller ligger til venstre for 1. etasje. Dra mot høyre fra 1. etasje for å se kjelleren. Ved 1× tar kartet bare imot sideveis sveip. Begynn utenfor kartet for å rulle på dashboardet eller trekke ned for å oppdatere. På et innzoomet kart flytter du tegningen ved å dra. Trykk på zoomtallet for å gå tilbake til 1×.
 
@@ -65,14 +65,16 @@ I **Rom** betyr en strek at en måling mangler. I **Etasjer** betyr en strek i l
 
 Huset bruker sone-ID-en og tar med enheter som ligger direkte i den valgte sonen. Underliggende rom velges separat. Begge telefonene følger endringer ved neste statusoppdatering, også når en sone har fått nytt navn. Navnet på kartet kan du velge selv. Du kan koble til et tomt rom før du setter inn enhetene.
 
-Bryteren **Sensorer** ligger under visningsknappene. Den er på som standard og huskes per husoversikt på denne telefonen. Den endrer bare visningen. I **Kart**, **Etasjer** og **3D** vises markeringene sammen med lysene. I **Rom** vises status ved romnavnet.
+Bryteren for **Sensorer** ligger rett til venstre for **Kart** på øverste linje. Den er på som standard og huskes per husoversikt på denne telefonen. Den endrer bare visningen. I **Kart**, **Etasjer** og **3D** vises markeringene sammen med lysene. I **Rom** vises status ved romnavnet.
 
 - **Svarte vegger** betyr at Huset ikke har registrert aktivitet i rommet. Rom uten målinger kan også ha svarte vegger.
 - **Grønne vegger** viser at minst én bevegelses- eller tilstedeværelsessensor rapporterer aktivitet. Dør- og vinduskontakter påvirker ikke visningen.
 - **Røde vegger** viser aktivitet når Heimdall er fullt eller delvis tilkoblet. Fargen gjelder alle rom med aktivitet, også om rommet er utelatt fra Heimdalls delvise overvåking. Den sier ingenting om sirenen er utløst.
 - **Rødt rom** viser at Homey rapporterer utløst røyk-, brann- eller varmealarm i rommet. Rødfargen erstatter lysgløden i dette rommet. Trykk på varselet over kartet for å åpne etasjen.
 
-Huset leser alarmmodusen fra Heimdalls **Surveillance Mode Switch** i Homey, også når bryteren er utenfor planløsningen. Hvis Huset ikke kan bekrefte at Heimdall er tilkoblet, vises aktivitet med grønt. Hvis bryteren er funnet, men utilgjengelig, vises «Heimdall ukjent». Status oppdateres sammen med resten av dashboardet. Huset kan ikke koble alarmen inn eller ut her og sender ingen bakgrunnsvarsler.
+**Heimdall-skjoldet** til høyre for **3D** vises også når sensorbryteren er av. Det er grått med en strek når alarmen er av, grønt med en hake når den er helt eller delvis armert, og rødt med et utropstegn når Heimdall melder utløst alarm. Et grått spørsmålstegn betyr at statusen er ukjent.
+
+Huset leser status fra Heimdalls **Surveillance Mode Switch** i Homey, også når bryteren er utenfor planløsningen. Hvis Huset ikke kan bekrefte at Heimdall er tilkoblet, vises aktivitet med grønt. Status oppdateres sammen med resten av dashboardet. Huset kan ikke koble alarmen inn eller ut her og sender ingen bakgrunnsvarsler.
 
 Automatisk visning på lyskartet prioriterer temperatur når den er tilgjengelig. Lys omfatter enheter Homey har registrert som lys, også stikkontakter satt opp som lys. Ved direkte styring brukes tilgjengelige av/på-brytere og dimmere. Hvis et lys krever bekreftelse på en enhetsflis, gjelder det også på kartet.
 
