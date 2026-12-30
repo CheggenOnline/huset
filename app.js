@@ -4,15 +4,15 @@ import {mountEditor as mountHouse} from './house-editor.js?v=25';
 import {mountAreas} from './room-editor.js?v=25';
 import {bindDeviceHold} from './hold.js?v=21';
 import * as house from './house-view.js?v=25';
-import * as sections from './sections.js?v=25';
+import * as sections from './sections.js?v=26';
 import {mountZoneMoods} from './zone-moods.js?v=14';
-import * as homey from './homey.js?v=25';
-import * as music from './music.js?v=25';
+import * as homey from './homey.js?v=26';
+import * as music from './music.js?v=26';
 import {mountSpeakerLevels,openVolumeFader} from './speaker-levels.js?v=19';
 import {averageVolume} from './volume.js?v=19';
-import {updateWeather,weatherDetails} from './weather.js?v=25';
-import {lamp,shortcut,check,symbolNames,deviceIcons,scenes} from './homey.js?v=25';
-import {installed,memorable,recall,remember,forget,getDemo,storeDemo,demo,runDemo} from './phone.js?v=25';
+import {updateWeather,weatherDetails} from './weather.js?v=26';
+import {lamp,shortcut,check,symbolNames,deviceIcons,scenes} from './homey.js?v=26';
+import {installed,memorable,recall,remember,forget,getDemo,storeDemo,demo,runDemo} from './phone.js?v=26';
 
 const $=s=>document.querySelector(s);
 const esc=value=>String(value??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
@@ -175,7 +175,7 @@ function sceneButton(t){
 function dashboardSection(b,style){
   const {id,type:key,items}=b;
   if(key==='music')return music.player(b,style.headings,!!issue,lastLists.get(id));
-  const size=homey.sizeFor(b,style),compact=size==='compact'||size==='mini';
+  const size=homey.sizeFor(b,style),compact=['compact','mini','micro'].includes(size);
   if(key==='house'?!b.floors.length:!items.length)return '';
   const title=esc(b.name);
   const heading=style.headings?'<h2>'+title+'</h2>':'';

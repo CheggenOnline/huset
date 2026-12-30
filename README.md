@@ -40,7 +40,7 @@ Tomme seksjoner vises bare under **Rediger oppsett**. Du kan fylle dem senere. T
 
 Velg **Flisstørrelse** når du lager eller redigerer en seksjon. **Kompakt**, **Standard** og **Stor** gjelder bare den blokken. For enheter kan du også velge **Følg standardvalget**, som følger **Appearance**. Store enhetsfliser bruker hele bredden på iPhone.
 
-Med **Mini** får du tre fliser i bredden i **Enheter**, **Flows** og **Moods**. Flisene viser bare ikon og navn. Trykk på en bryter for å slå den av eller på, eller på en sensor for å se målingen. Fargene på bryterne viser hvilke som er på.
+I **Enheter**, **Flows** og **Moods** gir **Mikro** fire fliser per rad og **Mini** tre. Begge størrelsene viser bare ikon og navn. Trykk på en bryter for å slå den av eller på, eller på en sensor for å se målingen. Fargene på bryterne viser hvilke som er på.
 
 Enhetsseksjoner har **Vis sonefilter** under **Rediger oppsett → Rediger**. Slå av bryteren for å skjule raden med rom og vise alle enhetene i akkurat den seksjonen. Valget er på som standard og deles mellom telefonene.
 

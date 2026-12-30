@@ -228,7 +228,7 @@ function str(input,max){
 
 export const sectionNames={devices:'Enheter',flows:'Flows',moods:'Moods',music:'Musikk',house:'Oversikt hus'};
 const panelSizes={compact:'Kompakt',standard:'Standard',large:'Stor'};
-export const tileSizes={mini:'Mini',...panelSizes};
+export const tileSizes={micro:'Mikro',mini:'Mini',...panelSizes};
 export const sizesFor=type=>type==='house'||type==='music'?panelSizes:tileSizes;
 export function sizeFor(b,style){
   if(Object.hasOwn(sizesFor(b.type),b.size))return b.size;

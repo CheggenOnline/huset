@@ -1,4 +1,4 @@
-import {credentials,check,lamp,validBlockId} from './homey.js?v=25';
+import {credentials,check,lamp,validBlockId} from './homey.js?v=26';
 
 import {cleanFloors} from './house-model.js?v=25';
 
