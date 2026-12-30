@@ -787,7 +787,35 @@ legend{padding:0 0 7px}
 .planModes button[aria-pressed=true]::before{content:"";position:absolute;inset:6px 2px;border-radius:10px;background:#3d5e80;box-shadow:0 1px 4px #0003;z-index:-1}
 .houseView.enlarged .planTop{padding-right:12px}
 .houseView.enlarged{background:#16263b}
-.houseView.flying .planTop,.houseView.flying .houseCamera,.houseView.flying .planStage{pointer-events:none}
+.houseView.flying .planTop,.houseView.flying .planSignals,.houseView.flying .houseCamera,.houseView.flying .planStage{pointer-events:none}
+.houseView{--motion:#38f498;--motionText:#7cf0b7}
+.houseView[data-armed=true]{--motion:#ff3f47;--motionText:#ff9a9c}
+.planSignals,.signalKey,.signalKey>span{display:flex;align-items:center}
+.planSignals{justify-content:space-between;margin:-5px 13px 4px;gap:8px;font-size:.83rem}
+.planToggle{gap:8px;flex:none;border-radius:12px;color:#ecf5ff}
+.planToggle span{width:35px;height:21px;border-radius:15px;background:#4c6079;padding:3px}
+.planToggle span::before{content:"";display:block;width:15px;height:15px;border-radius:50%;background:#fff;box-shadow:0 1px 4px #0003}
+.planToggle[aria-checked=true] span{background:#418de1}
+.planToggle[aria-checked=true] span::before{transform:translateX(14px)}
+.signalKey{gap:14px;min-width:0;color:#c0d1e5;font-size:.79rem}
+.signalKey>span{gap:5px}
+.motionKey::before{content:"";width:11px;height:11px;box-sizing:border-box;border:2px solid var(--motion);border-radius:3px;flex:none}
+.planFire{gap:5px;min-width:0;color:#ffacae;border-radius:12px}
+.planFire span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pinAlert.fire{background:#c41529;color:white}
+.houseView .zoneRow.fire>span:first-child small,.floorText small.fire{color:#ff999f}
+.houseView .zoneRow.activeRoom>span:first-child small,.floorText small.activeRoom{color:var(--motionText)}
+@container(max-width:365px){
+  .planSignals{margin-inline:10px;font-size:.8rem}
+  .signalKey{gap:9px;font-size:.76rem}
+}
+@container(max-width:329px){
+  .planSignals{margin-top:0}
+  .planToggle{gap:5px}
+  .signalKey{gap:7px;font-size:.73rem}
+  .signalKey>span{gap:4px}
+  .modeInfo svg{display:none}
+}
 .houseView.flying .houseCamera{overflow:hidden}
 .floorWindow{overflow:hidden}
 .floorTrack,.nextFloor{display:flow-root;position:relative}
@@ -912,71 +940,10 @@ dialog:has(.mapDimmer) .sheetBody{padding-bottom:14px}
   .zoneList,.allFloors{padding-inline:9px}
   .floorText small{font-size:.74rem}
 }
-/* Sensor readings use the same floor canvas, without any lighting controls. */
-.planModes [data-alert]::after{content:"";position:absolute;top:5px;right:2px;box-shadow:0 0 0 2px #17283c;background:#ff756e;width:8px;height:8px;border-radius:50%}
-.sensorFilters{display:flex;align-items:stretch;gap:3px;margin:-3px 10px 5px}
-.sensorFilters button{flex:1 0 auto;min-width:0;font-size:.82rem;color:#c6d9ed;border-radius:11px;position:relative;isolation:isolate}
-.sensorFilters button::before{content:"";position:absolute;inset:5px 0;background:#a0caff0c;border:1px solid var(--line);border-radius:10px;z-index:-1}
-.sensorFilters button[aria-pressed=true]{color:#cbfffa}
-.sensorFilters button[aria-pressed=true]::before{background:#27615fc7;border-color:#76dfd176}
-.sensorAlarm,.sensorOffline{display:flex;gap:10px;align-items:center;font-size:.88rem;margin:0 10px 8px;padding:10px 12px;border-radius:14px}
-.sensorAlarm{width:calc(100% - 20px);text-align:left;background:#702f3c;border:1px solid #f8948c94;color:#fff0e9}
-.sensorAlarm span{flex:1;min-width:0;overflow-wrap:anywhere}
-.sensorAlarm small{color:#ffd1c7}
-.sensorOffline{background:#91a6c21c;color:#c6d3e5}
-.houseView [data-tone]{--tone:#b3dbff;--wash:#83bfff20}
-.houseView [data-tone=danger]{--tone:#ffaaa0;--wash:#ff786831}
-.houseView [data-tone=warning]{--tone:#ffcf84;--wash:#ffb64623}
-.houseView [data-tone=event]{--tone:#8ce9da;--wash:#49dabf22}
-.houseView [data-tone=unknown]{--tone:#c1cbdb;--wash:#b5c3e417}
-.houseView[data-view=sensors] .planStage{cursor:default}
-.sensorPin{background:#112439ec;border-color:#acd7ff44}
-.sensorPin[data-tone=danger]{background:#662633f5;border-color:#ff9084}
-.sensorPin[data-tone=warning]{background:#452e1aed;border-color:#ffcb85a8}
-.sensorPin[data-tone=event]{background:#0b363ef5;border-color:#6bd3c485}
-.sensorPin[data-tone=unknown]{background:#212b3aea;border-color:#aab9c080}
-.sensorPin[aria-pressed=true]{outline:2px solid #f0faff;outline-offset:1px}
-.sensorPin .pinFacts{gap:3px;font-size:.77rem;color:var(--tone)}
-.sensorPin .pinFacts span{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.sensorPin.short .pinFacts{font-size:.71rem}
-.sensorList{margin:0 12px 6px}
-.sensorHeading{display:flex;align-items:center;gap:7px;color:#d3e3f8;min-height:38px;font-size:.89rem}
-.sensorHeading strong{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sensorHeading span{color:var(--secondary);font-size:.79rem;white-space:nowrap}
-.sensorHeading button,[data-sensor-more]{font-size:.82rem;gap:4px;color:var(--blue)}
-.sensorHeading button{margin-left:auto;flex:none}
-[data-sensor-more]{width:100%;border-top:1px solid var(--line)}
-.sensorDevice{border-top:1px solid var(--line)}
-.sensorDevice button{display:grid;width:100%;grid-template-columns:auto minmax(0,1fr) fit-content(39%) auto;gap:8px;padding:9px 0;text-align:left;font-size:.89rem;line-height:1.24;overflow-wrap:anywhere}
-.sensorDevice button>svg{color:var(--secondary)}
-.sensorDevice strong,.sensorDevice small,.sensorAlarm strong,.sensorAlarm small{display:block}
-.sensorDevice small,.sensorAlarm small{font-size:.78rem;margin-top:2px}
-.sensorSymbol{display:grid;place-items:center;border-radius:11px;width:34px;height:34px;color:var(--tone);background:var(--wash)}
-.sensorReading,.sensorDevice dd{font-weight:600;text-align:right;color:var(--tone)}
-.sensorDevice dl{margin:0 0 9px;padding:4px 10px;border-radius:12px;background:#0716265e;font-size:.83rem;overflow-wrap:anywhere}
-.sensorDevice dl div{display:flex;justify-content:space-between;gap:8px;padding:6px 0;color:#ccdcef}
-.sensorDevice dl div+div{border-top:1px solid var(--line)}
-.sensorDevice dd{margin:0}
-@container(max-width:470px){
-  .planModes button{padding-inline:6px;font-size:.81rem;min-width:34px}
-  .planTop{gap:1px;padding-inline:9px 3px}
-  .levelSelect{font-size:.84rem}
-  .housePick{gap:1px}
-}
-@container(max-width:374px){
-  .planModes button{padding-inline:4px;font-size:.78rem}
-  .levelSelect{font-size:.79rem}
-  .housePick svg{width:13px}
-  .fullPlan{min-width:38px}
-  .sensorFilters{margin-inline:7px}
-  .sensorFilters button{font-size:.78rem}
-}
-@container(max-width:329px){
-  .planModes{min-width:0}
-  .planModes button{flex:1 0 auto;padding-inline:3px;font-size:.74rem}
-  .sensorFilters button{font-size:.73rem}
-  .sensorDevice button{font-size:.81rem;gap:6px}
-  .sensorSymbol{width:28px;height:30px}
+@container(min-width:290px) and (max-width:329px){
+  .houseView[data-view="floors"] .planTop{display:flex;gap:1px;padding-inline:8px 3px}
+  .houseView[data-view="floors"] .planModes button{flex:none;min-width:40px;padding-inline:4px}
+  .houseView[data-view="floors"] .levelSelect{padding-inline:0}
 }
 .roomSummary,.roomSummary small{display:flex;align-items:center;gap:7px}
 .roomSummary{justify-content:space-between;gap:6px 12px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:0 0 13px}

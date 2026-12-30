@@ -1,4 +1,5 @@
 import {shapeError} from './room-areas.js?v=19';
+import {heimdallMode} from './house-sensors.js?v=24';
 
 // A marker stores a Homey zone ID or a manual list. Device membership and
 // values are resolved locally from each new Homey snapshot on both phones.
@@ -115,7 +116,7 @@ export function houseCatalog(raw,zones){
     values.sort((a,b)=>rank(a)-rank(b)||byName(a.title,b.title)||byName(a.source,b.source)||byName(sensorKey(a),sensorKey(b)));
     lights.sort((a,b)=>byName(a.name,b.name)||byName(a.id,b.id));
   }
-  return {sensors,byZone,zones:[...names.values()].sort((a,b)=>byName(a.path,b.path)),noZones:zones===null};
+  return {sensors,byZone,heimdall:heimdallMode(raw),zones:[...names.values()].sort((a,b)=>byName(a.path,b.path)),noZones:zones===null};
 }
 export function demoCatalog(lights){
   const zones={home:{name:'Hjem'},living:{name:'Stue',parent:'home'},kitchen:{name:'Kjøkken',parent:'home'},
@@ -246,5 +247,5 @@ export function roomContent(room,catalog){
   return {values:first?[first,...values.filter(s=>s!==first)]:values,lights};
 }
 export function liveHouse(block,catalog){
-  return {...block,floors:block.floors.map(f=>({...f,rooms:f.rooms.map(r=>({...r,...roomContent(r,catalog)}))}))};
+  return {...block,heimdall:catalog.heimdall,floors:block.floors.map(f=>({...f,rooms:f.rooms.map(r=>({...r,...roomContent(r,catalog)}))}))};
 }

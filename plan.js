@@ -1,4 +1,4 @@
-import {encodePlan,decodePlan} from './house-model.js?v=23';
+import {encodePlan,decodePlan} from './house-model.js?v=24';
 
 function surface(w,h){
   const c=document.createElement('canvas');

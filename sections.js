@@ -1,5 +1,5 @@
 import {icon} from './icons.js';
-import {appearance,shortcut,moodTones,sectionNames,tileSizes,sizesFor,sizeFor} from './homey.js?v=23';
+import {appearance,shortcut,moodTones,sectionNames,tileSizes,sizesFor,sizeFor} from './homey.js?v=24';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 export const names=sectionNames;

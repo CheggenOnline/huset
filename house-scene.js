@@ -1,4 +1,4 @@
-import {decodePlan} from './house-model.js?v=23';
+import {decodePlan} from './house-model.js?v=24';
 import {areaGrid,fillArea} from './room-areas.js?v=19';
 import {lightPlan,paintGlow} from './room-glow.js?v=22';
 
@@ -107,13 +107,10 @@ export function createScene(floor){
   const {plan,rooms}=floor,{w,h}=plan,ink=decodePlan(plan);
   const {mask,edges}=wallMesh(plan,ink);
   let left=w,top=h,right=0,bottom=0;
-  const lines=surface(w,h),pixels=lines.createImageData(w,h);
   for(let i=0;i<ink.length;i++)if(ink[i]){
     const x=i%w,y=Math.floor(i/w);
     left=Math.min(left,x);top=Math.min(top,y);right=Math.max(right,x+1);bottom=Math.max(bottom,y+1);
-    pixels.data.set(mask[i]?[196,216,235,255]:[150,176,202,158],i*4);
   }
-  lines.putImageData(pixels,0,0);
   // The drawing and anchors share original pixel coordinates. Cropping never
   // moves a saved marker or rewrites the source plan.
   for(const room of rooms){
@@ -126,45 +123,132 @@ export function createScene(floor){
   }
   if(right-left<w*.18||bottom-top<h*.18){left=0;top=0;right=w;bottom=h}
   const bounds={left,top,right,bottom,width:right-left,height:bottom-top};
-  const roof=surface(w,h);
-  for(let i=0;i<ink.length;i++)if(!mask[i])pixels.data[4*i+3]=0;
-  roof.putImageData(pixels,0,0);
-  const areas=partition(w,h,mask,rooms);
-  return {w,h,bounds,edges,areas,lines:lines.canvas,roof:roof.canvas};
+  const model={w,h,bounds,edges,ink,mask,areas:partition(w,h,mask,rooms),
+    lines:surface(w,h).canvas,roof:surface(w,h).canvas};
+  paintWalls(model,[],null);
+  return model;
 }
 
-// Lighting is computed only when a lamp or metric changes, not on every
-// animation frame. Its area is constrained by the same walls as hit testing.
-export function prepareTexture(model,rooms,stats,metric='lights'){
+// The wall mask includes both sides of a shared wall. Assign each face to
+// its adjacent room, then propagate only through wall material, stopping
+// halfway between opposite faces. This leaves the neighbour's side dark.
+function assignWalls(model){
+  const {w,h,mask,edges,areas}=model;
+  const queue=new Uint32Array(mask.length);
+  let tail=0;
+  const reach=Math.max(3,Math.ceil(Math.max(w,h)*.016));
+  for(const [side,runs] of edges.entries()){
+    const dx=[0,1,0,-1][side],dy=[-1,0,1,0][side];
+    for(const [x1,y1,x2,y2] of runs){
+      const length=x2-x1+y2-y1;
+      for(let i=0;i<length;i++){
+        const x=x1+(dy?i:0)-(dx>0?1:0),y=y1+(dx?i:0)-(dy>0?1:0);
+        const p=y*w+x;
+        if(mask[p]!==1)continue;
+        for(let d=0;d<=reach;d++){
+          const u=x+dx*d,v=y+dy*d;
+          // A narrow gap or a second line (window, cupboard) can separate
+          // the face from the first assigned cell. Stop at the first room.
+          if(u<0||u>=w||v<0||v>=h)break;
+          const room=areas.at(u,v);
+          if(room<0)continue;
+          // 0 is open space, 1 is an unassigned wall, 2+ are room indices.
+          mask[p]=room+2;queue[tail++]=p;break;
+        }
+      }
+    }
+  }
+  function visit(i,room){
+    if(mask[i]===1){mask[i]=room;queue[tail++]=i}
+  }
+  let head=0;
+  for(let depth=0;depth<reach*2&&head<tail;depth++){
+    const end=tail;
+    while(head<end){
+      const p=queue[head++],x=p%w,room=mask[p];
+      if(x)visit(p-1,room);
+      if(x+1<w)visit(p+1,room);
+      visit(p-w,room);visit(p+w,room);
+    }
+  }
+  model.assigned=true;
+}
+
+// Split long 3D faces where room ownership changes. The geometry is reused
+// during camera moves, including the transition from 3D to the map.
+function litFaces({edges,w,mask},active){
+  return edges.map((runs,side)=>{
+    const parts=[],horizontal=side%2===0;
+    for(const [x,y,right,bottom] of runs){
+      const start=(y-(side===2?1:0))*w+x-(side===1?1:0);
+      const length=right-x+bottom-y;
+      let from=-1;
+      for(let i=0;i<=length;i++){
+        if(i<length&&active[mask[start+i*(horizontal?1:w)]-2]){
+          if(from<0)from=i;
+        }else if(from>=0){
+          parts.push(horizontal?[x+from,y,x+i,y]:[x,y+from,x,y+i]);
+          from=-1;
+        }
+      }
+    }
+    return parts;
+  });
+}
+
+const wallPaint={
+  normal:{top:[196,216,235],sides:['#68829c','#4b647f','#819bb3','#5b7794']},
+  black:{top:[5,9,14],sides:['#101820','#080e16','#141d28','#0c131c']},
+  green:{top:[56,244,152],sides:['#21a96c','#168855','#2ec87a','#1c9d63']},
+  red:{top:[255,63,71],sides:['#d82538','#a91e31','#ed3040','#bb2334']}
+};
+function paintWalls(model,stats,layer){
+  const active=stats.map(s=>s.activity);
+  const key=layer?layer+active.map(Number).join(''):'normal';
+  if(model.wallKey===key)return;
+  const {w,h,ink,mask}=model,base=layer?wallPaint.black:wallPaint.normal;
+  const highlight=layer&&active.some(Boolean)?wallPaint[layer]:null;
+  if(highlight&&!model.assigned)assignWalls(model);
+  const lines=model.lines.getContext('2d'),roof=model.roof.getContext('2d');
+  const pixels=lines.createImageData(w,h),data=pixels.data;
+  for(let i=0;i<ink.length;i++)if(ink[i]){
+    const wall=mask[i];
+    const color=highlight&&active[wall-2]?highlight:base;
+    const k=4*i;
+    data[k]=wall?color.top[0]:150;data[k+1]=wall?color.top[1]:176;
+    data[k+2]=wall?color.top[2]:202;data[k+3]=wall?255:158;
+  }
+  lines.putImageData(pixels,0,0);
+  for(let i=0;i<mask.length;i++)if(!mask[i])data[4*i+3]=0;
+  roof.putImageData(pixels,0,0);
+  model.wallSides=base.sides;
+  model.highlight=highlight?{edges:litFaces(model,active),colors:highlight.sides,color:'rgb('+highlight.top.join(',')+')'}:null;
+  model.wallKey=key;
+}
+
+// Activity changes only wall colour. Fire replaces the lamp glow solely
+// inside the room identified by the same partition as floor hit testing.
+export function prepareTexture(model,rooms,stats,layer=null){
+  paintWalls(model,stats,layer);
   const {zone,cols,rows}=model.areas;
-  const glow=metric==='lights'?lightPlan(model,rooms,stats):null;
-  const key=metric+':'+(glow?JSON.stringify(glow):stats.map(s=>s[metric]+':'+s.unit).join(','));
+  const glow=lightPlan(model,rooms,stats);
+  const fires=stats.map(s=>!!(layer&&s.fire));
+  const key=JSON.stringify([glow,fires]);
   if(model.key===key)return;
   const ctx=surface(cols,rows),image=ctx.createImageData(cols,rows),data=image.data;
-  if(glow)paintGlow(model.areas,glow,data);
-  else paintMetric(zone,stats,metric,data);
+  paintGlow(model.areas,glow,data);
+  if(fires.some(Boolean)){
+    for(let i=0;i<zone.length;i++)if(fires[zone[i]]){
+      const k=i*4;
+      data[k]=220;data[k+1]=36;data[k+2]=47;
+    }
+  }
   ctx.putImageData(image,0,0);
   model.texture=ctx.canvas;model.key=key;
 }
-const sensorColors={danger:[162,60,69],warning:[134,92,41],event:[28,105,110],unknown:[60,72,88],normal:[42,79,109]};
-function paintMetric(zone,stats,metric,data){
-  const colors=stats.map(s=>{
-    let v=s[metric];
-    if(metric==='sensor')return sensorColors[v]||[32,49,68];
-    if(v==null)return [38,57,78];
-    if(metric==='temp'&&s.unit==='°F')v=(v-32)*5/9;
-    const t=clamp(metric==='temp'?(v-17)/8:(v-30)/40,0,1);
-    return metric==='temp'?[43+130*t,88+14*t,143-88*t]:[56-26*t,69+51*t,85+79*t];
-  });
-  for(let i=0;i<zone.length;i++){
-    const [red,green,blue]=colors[zone[i]]||[36,53,72];
-    const k=i*4;
-    data[k]=red;data[k+1]=green;data[k+2]=blue;data[k+3]=255;
-  }
-}
 
 const baseColors=['#2d425d','#263a51','#425975','#324b67'];
-const wallColors=['#68829c','#4b647f','#819bb3','#5b7794'];
+
 const front=[[0,1],[1,2],[3,2],[0,3]];
 function renderLevel(ctx,item,shape,pose,space){
   const {model:m,rooms}=item,{bounds:cut}=m;
@@ -200,12 +284,28 @@ function renderLevel(ctx,item,shape,pose,space){
     for(const [x,y] of corners)ctx.lineTo(...point(x,y,-slab));
     ctx.closePath();ctx.shadowBlur=18;ctx.shadowColor='#020712ca';ctx.shadowOffsetY=8;ctx.fillStyle='#172234';ctx.fill();ctx.restore();
     faces(edges,-slab,0,baseColors);
-    faces(edges,-slab*.18,0,wallColors);
+    faces(edges,-slab*.18,0,wallPaint.normal.sides);
   }
   texture(m.texture);
+  // A manually outlined open area can have no detected walls, or only
+  // diagonal ones. Keep its activity visible along the inside of the line.
+  if(m.highlight){
+    ctx.save();
+    ctx.transform(a,b,e,d,x0,y0);
+    ctx.strokeStyle=m.highlight.color;
+    ctx.lineJoin='round';ctx.lineWidth=Math.max(2,3/sc);
+    rooms.forEach(({area},i)=>{
+      if(!area||!item.stats[i].activity)return;
+      ctx.save();ctx.beginPath();
+      for(const [x,y] of area)ctx.lineTo(x*m.w,y*m.h);
+      ctx.closePath();ctx.clip();ctx.stroke();ctx.restore();
+    });
+    ctx.restore();
+  }
   if(space){
     ctx.save();ctx.globalAlpha*=.61;texture(m.lines);ctx.restore();
-    faces(m.edges,0,wall,wallColors);
+    faces(m.edges,0,wall,m.wallSides);
+    if(m.highlight)faces(m.highlight.edges,0,wall,m.highlight.colors);
     texture(m.roof,wall);
   }else texture(m.lines);
   // Map labels can move independently of the light source and 3D room pin.

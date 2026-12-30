@@ -1,7 +1,7 @@
-// These summaries are transient. Homey's saved markers only contain positions,
-// names and zone/sensor references. The room popup keeps every reading.
+import {roomSignals} from './house-sensors.js?v=24';
+
+// Status comes from the current snapshot, never from a saved marker.
 const fmt=new Intl.NumberFormat('nb-NO',{maximumFractionDigits:1});
-const alerts={alarm_smoke:'Røyk',alarm_water:'Vann registrert',alarm_contact:'Åpen kontakt',alarm_battery:'Lavt batteri'};
 export function lightsFor(rooms,offline){
   const lamps=new Map();
   for(const room of rooms)for(const l of room.lights||[])lamps.set(l.id,l);
@@ -16,16 +16,15 @@ export function lightsFor(rooms,offline){
     on+' lys på'+(unknown?' · '+unknown+' ukjent':'');
   return {on,total,unknown,count,text};
 }
-export function roomStats(room,offline){
+export function roomStats(room,offline,sensors=false){
   const readings=offline?[]:room.values||[];
   const measure=cap=>readings.find(s=>s.cap.split('.')[0]===cap&&!s.missing&&Number.isFinite(s.reading));
   const sensor=measure('measure_temperature'),rh=measure('measure_humidity');
   const temp=sensor?.reading,humidity=rh?.reading;
-  const active=Object.keys(alerts).find(key=>readings.some(s=>s.cap.split('.')[0]===key&&s.active&&!s.missing));
   const unit=sensor?.unit?.includes('F')?'°F':'°';
   return {name:room.name,lights:lightsFor([room],offline),temp,humidity,unit,
     degrees:temp==null?'–':fmt.format(temp)+unit,percent:humidity==null?'–':Math.round(humidity)+' %',
-    alert:active?alerts[active]:''};
+    ...roomSignals(sensors?readings:[])};
 }
 export function rangeOf(stats,kind){
   const values=stats.filter(s=>Number.isFinite(s[kind]));

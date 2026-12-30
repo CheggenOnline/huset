@@ -1,15 +1,18 @@
 import {icon,roomIcon} from './icons.js';
-import {createScene,prepareTexture,paint,drawMini} from './house-scene.js?v=23';
-import {roomStats,lightsFor,rangeOf,sortedFloors,floorOrder,placeLabels} from './house-labels.js?v=20';
-import {bindGestures,homeCamera,orientation} from './house-gestures.js?v=23';
-import {sensorLevels,activeAlarms,sensorRooms,sensorToolbar,sensorList,sensorPin} from './house-sensors.js?v=23';
+import {createScene,prepareTexture,paint,drawMini} from './house-scene.js?v=24';
+import {roomStats,lightsFor,rangeOf,sortedFloors,floorOrder,placeLabels} from './house-labels.js?v=24';
+import {bindGestures,homeCamera,orientation} from './house-gestures.js?v=24';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fit=(n,min,max)=>Math.max(min,Math.min(n,max));
-const modes=[['map','Kart','Etasjekart'],['floors','Etasjer','Alle etasjer'],['list','Rom','Romliste'],['sensors','Sensorer','Sensorer og alarmer'],['3d','3D','Hele huset i 3D']];
+const modes=[['map','Kart','Etasjekart'],['floors','Etasjer','Alle etasjer'],['list','Rom','Romliste'],['3d','3D','Hele huset i 3D']];
 const reducedMotion=()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-const initial=()=>({mode:'floors',floor:0,room:-1,scenes:[],camera:homeCamera(),...orientation,
-  sensorFilter:'all',sensorRoom:-1,sensorOpen:'',sensorMore:false});
+const sensorKey=id=>'webapps.huset.sensorLayer.'+id;
+function initial(id){
+  let sensors=true;
+  try{sensors=localStorage.getItem(sensorKey(id))!=='off'}catch{}
+  return {mode:'floors',floor:0,room:-1,scenes:[],sensors,camera:homeCamera(),...orientation};
+}
 const views=new Map(),mounted=new Map();
 const expand='<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></svg>';
 const select=(name,label,items,selected,order=items.map((_,i)=>i))=>'<select name="'+name+'" aria-label="'+label+'">'+
@@ -27,7 +30,7 @@ export function mountViews(blocks,offline=false,zoneMoods=[],mapRoomNames=true){
   for(const root of document.querySelectorAll('.houseView')){
     const id=root.closest('[data-block]').dataset.block,block=active.get(id);
     if(!block)continue;
-    if(!views.has(id))views.set(id,initial());
+    if(!views.has(id))views.set(id,initial(id));
     const state=views.get(id);
     const large=root.classList.contains('enlarged');
     const shadow=!large&&document.querySelector('.houseView.enlarged[data-block="'+id+'"]');
@@ -45,7 +48,7 @@ export function mountViews(blocks,offline=false,zoneMoods=[],mapRoomNames=true){
 export function roomDetails(block,offline){
   const state=views.get(block?.id),floor=block?.floors?.[state?.floor],room=floor?.rooms[state?.room];
   if(!room)return null;
-  const {values,lights}=room;
+  const {lights}=room,values=room.values.filter(s=>s.cap.split('.')[0]!=='alarm_contact');
   function lampSummary(){
     const total=lights.length,count=lights.filter(l=>l.on===true).length;
     if(offline)return 'Frakoblet';
@@ -85,12 +88,11 @@ function bulb(lights,showTotal=false){
   return '<span class="lampTally'+(lights.on?' lit':lights.unknown?' uncertain':'')+'" title="'+esc(lights.text)+'">'+
     icon('bulb',14)+lights.count+(showTotal?'<small>/ '+lights.total+'</small>':'')+'</span>';
 }
-function bar(block,state,large,offline,order,alertCount){
+function bar(block,state,large,offline,order){
   const {mode,floor}=state;
   const floors=block.floors;
   const tools=modes.map(([key,text,title])=>'<button type="button" data-mode="'+key+'" '+
     (key==='3d'&&!large?'data-do="houseFull" aria-haspopup="dialog" ':'')+'aria-label="'+title+
-    (key==='sensors'&&alertCount?', utløst alarm" data-alert="true':'')+
     '" title="'+title+'" aria-pressed="'+(mode===key)+'">'+text+'</button>').join('');
   let context;
   if(mode==='3d'){
@@ -106,6 +108,21 @@ function bar(block,state,large,offline,order,alertCount){
     (large?'':'<button class="fullPlan" type="button" data-do="houseFull" aria-label="Forstørr husoversikt">'+expand+'</button>')+'</div>';
 }
 
+function sensorBar(enabled,mode,offline,fire,activity){
+  const labels={disarmed:'Heimdall av',armed:'Heimdall på',partially_armed:'Delvis tilkoblet',unknown:'Heimdall ukjent'};
+  const toggle='<button type="button" class="planToggle" role="switch" data-sensors aria-checked="'+enabled+
+    '" aria-label="Sensorer" title="Vis aktivitet og brannalarmer på plantegningen"><span aria-hidden="true"></span>Sensorer</button>';
+  let info='';
+  if(offline)info='<span>'+icon('wifi',15)+'Frakoblet</span>';
+  else if(enabled&&fire){
+    info='<button type="button" class="planFire" data-open-floor="'+fire.index+'">'+icon('warn',16)+
+      '<span>'+esc(fire.text)+'</span>'+icon('next',14)+'</button>';
+  }else if(enabled){
+    info=(activity?'<span class="motionKey">Aktivitet</span>':'')+(mode?
+      '<span class="modeInfo" title="Heimdall">'+icon('shield',15)+labels[mode]+'</span>':'');
+  }
+  return '<div class="planSignals">'+toggle+'<div class="signalKey">'+info+'</div></div>';
+}
 function cameraTools(space,large){
   if(!space&&!large)return '';
   const button=(key,label,html)=>'<button type="button" data-camera="'+key+'" aria-label="'+label+'" title="'+label+'">'+html+'</button>';
@@ -117,19 +134,21 @@ function cameraTools(space,large){
 function listing(item){
   if(!item.rooms.length)return '<p class="houseEmpty">Ingen rom er markert i denne etasjen.</p>';
   return '<div class="zoneList"><div class="zoneHead"><span>Rom</span><span>Temp.</span><span>Fukt</span><span>Lys på</span></div>'+
-    item.stats.map((s,i)=>'<button type="button" data-do="houseRoom" aria-haspopup="dialog" data-room-index="'+i+'" class="zoneRow">'+
-      '<span>'+roomIcon(s.name)+'<span>'+esc(s.name)+(s.alert?'<small>'+s.alert+'</small>':'')+'</span></span>'+
+    item.stats.map((s,i)=>'<button type="button" data-do="houseRoom" aria-haspopup="dialog" data-room-index="'+i+'" class="zoneRow'+(s.fire?' fire':s.activity?' activeRoom':'')+'">'+
+      '<span>'+roomIcon(s.name)+'<span>'+esc(s.name)+(s.alert||s.activity?'<small>'+(s.alert||'Aktivitet')+'</small>':'')+'</span></span>'+
       '<span>'+s.degrees+'</span><span>'+s.percent+'</span><span aria-label="'+esc(s.lights.text)+'">'+(bulb(s.lights)||'–')+'</span></button>').join('')+'</div>';
 }
 function overview(items,offline){
   return '<div class="allFloors">'+items.map(item=>{
     const lights=lightsFor(item.rooms,offline);
     const temp=rangeOf(item.stats,'temp');
-    const alert=item.stats.find(s=>s.alert)?.alert;
-    const label=offline?'Frakoblet':alert||item.rooms.length+' rom';
+    const fire=item.stats.find(s=>s.fire)?.fire;
+    const alert=fire||item.stats.find(s=>s.alert)?.alert;
+    const activity=item.stats.some(s=>s.activity);
+    const label=offline?'Frakoblet':alert||(activity?'Aktivitet':item.rooms.length+' rom');
     return '<button type="button" data-open-floor="'+item.index+'" class="floorPreview">'+
       '<canvas aria-hidden="true"></canvas><span class="floorText"><strong>'+esc(item.name)+'</strong>'+
-      '<small class="'+(alert?'floorAlert':'')+'">'+icon(offline?'wifi':alert?'warn':'room',14)+esc(label)+'</small></span>'+
+      '<small class="'+(fire?'fire':alert?'floorAlert':activity?'activeRoom':'')+'">'+icon(offline?'wifi':alert?'warn':activity?'signal':'room',14)+esc(label)+'</small></span>'+
       '<span class="floorTemp">'+(temp==='–'?'':temp)+'</span>'+
       '<span class="floorReading" aria-label="'+esc(lights.text)+'">'+(bulb(lights,true)||'–')+'</span>'+icon('next',15)+'</button>';
   }).join('')+'</div>';
@@ -146,16 +165,16 @@ function pin(s,item,i,space){
   const canSwitch=!item.offline&&(switches.length||known.length&&mood);
   const canDim=!item.offline&&lights.some(l=>l.dim!==undefined);
   const action=canSwitch?(on?'Slå av lys':'Slå på lys'):'';
-  const summary=esc([s.name,temp,s.lights.text,s.alert,action,canDim?'Hold inne for å dimme':''].filter(Boolean).join(', '));
+  const summary=esc([s.name,temp,s.lights.text,s.alert,s.activity?'Aktivitet':'',action,canDim?'Hold inne for å dimme':''].filter(Boolean).join(', '));
   const control=item.preview?'data-label="'+i+'" aria-label="Flytt '+title+'"':
     'data-do="roomPower" aria-label="'+summary+'"'+(canDim?' aria-keyshortcuts="Shift+Enter"':'')+
     (!canSwitch&&!canDim?' aria-disabled="true"':'');
   return '<button type="button" class="zonePin'+(item.showNames?'':' valuesOnly')+(s.lights.on?' glowing':s.lights.unknown?' uncertain':'')+
     '" data-room-index="'+i+'" data-level="'+item.index+'" '+(item.showNames?'title="'+title+'" ':'')+
-    (space?'aria-label="Vis '+title+' på kartet for '+esc(item.name)+', '+esc(s.lights.text)+'"':control)+'>'+
+    (space?'aria-label="Vis '+title+' på kartet for '+esc(item.name)+', '+esc(s.lights.text)+(s.activity?', aktivitet':'')+(s.fire?', '+s.fire:'')+'"':control)+'>'+
     (item.showNames?'<span class="pinName">'+title+'</span>':'')+
     (space||!facts?'':'<span class="pinFacts">'+facts+'</span>')+
-    (s.alert&&!space?'<span class="pinAlert" title="'+esc(s.alert)+'">'+icon('warn',13)+'</span>':'')+'</button>';
+    (s.alert&&!space?'<span class="pinAlert'+(s.fire?' fire':'')+'" title="'+esc(s.alert)+'">'+icon('warn',13)+'</span>':'')+'</button>';
 }
 function pinWidth(ctx,s,showNames,space,large){
   const name=showNames?Math.ceil(ctx.measureText(s.name).width)+(space?26:14):0;
@@ -177,8 +196,7 @@ export function previewPins(container,rooms,showNames,offline){
 }
 function labels(item,space){
   const label=space?'<button type="button" class="layerName" data-open-floor="'+item.index+'">'+esc(item.name)+'</button>':'';
-  return '<div class="levelMarkers" data-level="'+item.index+'">'+label+
-    item.stats.map((s,i)=>item.signals?sensorPin(item,i):pin(s,item,i,space)).join('')+'</div>';
+  return '<div class="levelMarkers" data-level="'+item.index+'">'+label+item.stats.map((s,i)=>pin(s,item,i,space)).join('')+'</div>';
 }
 
 function floorPager(track,index,count,drawPage,select){
@@ -233,8 +251,12 @@ function floorPager(track,index,count,drawPage,select){
 
 function attach(root,block,state,offline,zoneMoods,mapRoomNames){
   const large=root.classList.contains('enlarged'),floors=block.floors,order=floorOrder(floors);
-  const levels=sensorLevels(floors,offline),alerts=activeAlarms(levels);
-  if(!large&&(state.mode==='map'||state.mode==='sensors'))state.camera=homeCamera();
+  const armed=block.heimdall==='armed'||block.heimdall==='partially_armed';
+  const readings=floors.map(f=>f.rooms.map(r=>roomStats(r,offline,true)));
+  const fireFloor=readings.findIndex(rooms=>rooms.some(s=>s.fire));
+  const fireRoom=readings[fireFloor]?.find(s=>s.fire);
+  const fire=fireRoom?{index:fireFloor,text:[fireRoom.fire,fireRoom.name,floors[fireFloor].name].join(' · ')}:null;
+  if(!large&&state.mode==='map')state.camera=homeCamera();
   const size=large?'expanded':root.closest('[data-size]')?.dataset.size||'standard';
   const el=sel=>root.querySelector(sel);
   const stacked=()=>state.mode==='3d';
@@ -246,7 +268,7 @@ function attach(root,block,state,offline,zoneMoods,mapRoomNames){
   state.floor=fit(state.floor,0,floors.length-1);
   const itemsFor=index=>{
     const f=floors[index];
-    const stats=f.rooms.map(r=>roomStats(r,offline));
+    const stats=state.sensors?readings[index]:f.rooms.map(r=>roomStats(r,offline));
     const item={index,name:f.name,rooms:f.rooms,stats,offline,zoneMoods,showNames:stacked()||mapRoomNames};
     if(state.mode==='list')return item;
     const {w,h,ink}=f.plan,coords=JSON.stringify(f.rooms.map(r=>[r.x,r.y,r.area]));
@@ -255,11 +277,7 @@ function attach(root,block,state,offline,zoneMoods,mapRoomNames){
       entry=state.scenes[index]={w,h,ink,coords,model:createScene(f)};
     }
     item.model=entry.model;
-    if(state.mode==='sensors'){
-      item.signals=sensorRooms(levels[index],state.sensorFilter);
-      item.selected=index===state.floor?state.sensorRoom:-1;
-      prepareTexture(item.model,item.rooms,item.signals,'sensor');
-    }else prepareTexture(item.model,item.rooms,stats);
+    prepareTexture(item.model,item.rooms,stats,state.sensors&&!offline?(armed?'red':'green'):null);
     return item;
   };
   function schedule(){if(!frame)frame=requestAnimationFrame(draw)}
@@ -327,7 +345,6 @@ function attach(root,block,state,offline,zoneMoods,mapRoomNames){
       const h=space?24:item.showNames?43:36;
       const points=anchors.flatMap(([x,y],i)=>pins[i]?[{x,y,i,w:item.widths[i],h,
         fixed:!space&&!!item.rooms[i].label,owns:(u,v)=>layer.hit(u,v)===i}]:[]);
-      if(item.signals)points.sort((a,b)=>item.signals[a.i].primary.rank-item.signals[b.i].primary.rank);
       const places=placeLabels(points,width,height,slot+1,slot+span-1,space,boxes);
       const visible=new Set();
       for(const mark of places){
@@ -344,8 +361,7 @@ function attach(root,block,state,offline,zoneMoods,mapRoomNames){
         }
         if(!space&&box)continue;
         ctx.save();ctx.globalAlpha=fade;
-        const color=item.signals?getComputedStyle(button).getPropertyValue('--tone'):
-          s.lights.on?'#ffce69':s.lights.unknown?'#e5cdae':'#b4d0ec';
+        const color=s.lights.on?'#ffce69':s.lights.unknown?'#e5cdae':'#b4d0ec';
         if(box){
           const px=fit(x,box.l+4,box.l+box.w-4),py=fit(y,box.t+4,box.t+box.h-4);
           if(Math.hypot(px-x,py-y)>5){
@@ -363,7 +379,6 @@ function attach(root,block,state,offline,zoneMoods,mapRoomNames){
   }
   function chooseMode(mode,focus){
     if(mode==='3d')state.returnMode=state.mode;
-    if(mode==='sensors')selectRoom(-1);
     state.mode=mode;
     state.camera=homeCamera();
     // The same click opens the standard expanded view via data-do.
@@ -401,40 +416,19 @@ function attach(root,block,state,offline,zoneMoods,mapRoomNames){
     root.classList.add('flying');
     schedule();
   }
-  function selectRoom(i){
-    state.sensorRoom=i;state.sensorOpen='';state.sensorMore=false;
-  }
-  function sensorClick(d,keyboard){
-    let focus;
-    if(d.sensorFilter){
-      state.sensorFilter=d.sensorFilter;selectRoom(-1);
-      focus='[data-sensor-filter="'+d.sensorFilter+'"]';
-    }else if(d.sensorJump!==undefined){
-      const alarm=alerts[Number(d.sensorJump)];
-      state.floor=alarm.floor;state.camera=homeCamera();state.sensorFilter='all';
-      selectRoom(alarm.index);state.sensorOpen=alarm.key;
-      focus='[data-sensor-device="'+alarm.key+'"]';
-    }else if(d.roomIndex!==undefined||d.sensorClear!==undefined){
-      const i=d.roomIndex===undefined?state.sensorRoom:Number(d.roomIndex);
-      selectRoom(i===state.sensorRoom?-1:i);
-      focus='[data-room-index="'+i+'"]';
-    }else if(d.sensorDevice){
-      state.sensorOpen=state.sensorOpen===d.sensorDevice?'':d.sensorDevice;
-      focus='[data-sensor-device="'+d.sensorDevice+'"]';
-    }else if(d.sensorMore!==undefined){
-      state.sensorMore=!state.sensorMore;
-      focus='[data-sensor-more]';
-    }else return;
-    show();
-    if(keyboard)el(focus)?.focus({preventScroll:true});
-  }
   function click(event){
     if(flight||document.body.classList.contains('busy'))return;
     const btn=event.target.closest('button');
     if(btn){
       const d=btn.dataset;
       if(d.mode){if(d.mode!==state.mode)chooseMode(d.mode,event.detail===0);return}
-      if(state.mode==='sensors')return sensorClick(d,event.detail===0);
+      if(d.sensors!==undefined){
+        state.sensors=!state.sensors;
+        try{localStorage.setItem(sensorKey(block.id),state.sensors?'on':'off')}catch{}
+        show();
+        if(!event.detail)el('[data-sensors]').focus({preventScroll:true});
+        return;
+      }
       if(d.openFloor!==undefined){
         const index=Number(d.openFloor);
         if(stacked())fly(index,-1,event.detail===0);
@@ -469,7 +463,6 @@ function attach(root,block,state,offline,zoneMoods,mapRoomNames){
   function changeFloor(index){
     if(index<0||index>=floors.length)return;
     state.floor=index;state.room=-1;state.camera=homeCamera();
-    selectRoom(-1);
     show();
   }
   function preparePins(page,levels,space){
@@ -482,12 +475,7 @@ function attach(root,block,state,offline,zoneMoods,mapRoomNames){
       // A room without readings may have no pin. Keep the original room indices.
       item.pins=[];
       for(const pin of item.group.querySelectorAll('.zonePin'))item.pins[Number(pin.dataset.roomIndex)]=pin;
-      item.widths=item.stats.map((s,i)=>{
-        const reading=item.signals?.[i].primary;
-        if(!reading)return pinWidth(ctx,s,item.showNames,space,large);
-        const name=item.showNames?ctx.measureText(s.name).width+14:0;
-        return fit(Math.ceil(Math.max(name,ctx.measureText(reading.short).width+32)),58,large?165:120);
-      });
+      item.widths=item.stats.map(s=>pinWidth(ctx,s,item.showNames,space,large));
     }
   }
   // Both pages use the same drawing and label layout. Only the track moves
@@ -517,9 +505,10 @@ function attach(root,block,state,offline,zoneMoods,mapRoomNames){
     root.classList.remove('flying','zoomed');
     root.dataset.view=state.mode;
     root.dataset.density=size;
+    root.dataset.armed=String(armed&&!offline);
     items=(space||state.mode==='floors'?sortedFloors(floors):[state.floor]).map(itemsFor);
-    const sensors=state.mode==='sensors';
-    const header=bar(block,state,large,offline,order,alerts.length);
+    const activity=items.some(item=>item.stats.some(s=>s.activity));
+    const header=bar(block,state,large,offline,order)+sensorBar(state.sensors,block.heimdall,offline,fire,activity);
     if(state.mode==='list'){
       root.innerHTML=header+wrapPage(listing(items[0]));
       stopGesture=bindGestures(el('.zoneList,.houseEmpty'),state,schedule,large,swipeControls());
@@ -529,14 +518,11 @@ function attach(root,block,state,offline,zoneMoods,mapRoomNames){
       root.innerHTML=header+overview(items,offline);
       observer.observe(root);schedule();return;
     }
-    if(sensors&&state.sensorRoom>=0&&!items[0].signals[state.sensorRoom]?.primary)selectRoom(-1);
-    const hint=sensors?'Velg et rom for å se sensorene. Sveip for å bytte etasje.':
-      space?'Dra for å rotere, knip for å zoome. Velg et rom for å åpne etasjekartet.':'Trykk på rommarkøren for å slå lyset av eller på. Hold inne for å dimme.';
+    const hint=space?'Dra for å rotere, knip for å zoome. Velg et rom for å åpne etasjekartet.':'Trykk på rommarkøren for å slå lyset av eller på. Hold inne for å dimme.';
     const scene=
       '<div class="planStage" role="group" aria-label="'+hint+'"'+(space||large?' tabindex="0"':'')+'>'+
       '<canvas aria-hidden="true"></canvas>'+items.map(t=>labels(t,space)).join('')+'</div>';
-    root.innerHTML=header+(sensors?sensorToolbar(state,alerts,floors,offline):'')+
-      cameraTools(space,large)+(space?scene:wrapPage(scene))+(sensors?sensorList(items[0],state):'');
+    root.innerHTML=header+cameraTools(space,large)+(space?scene:wrapPage(scene));
     stage=el('.planStage');canvas=el('canvas');
     preparePins(stage,items,space);
     stopGesture=bindGestures(stage,state,schedule,large,swipeControls());
